@@ -143,6 +143,7 @@ try:
         mobile_alert = page.locator("#toastWrap .guide-toast").last.bounding_box()
         page.locator(".ps-support-launch").wait_for(state="attached", timeout=12000)
         page.wait_for_function("document.body.dataset.authenticated === 'true'", timeout=12000)
+        print("SUPPORT_DIAGNOSTIC", page.evaluate("""() => ({authenticated: document.body.dataset.authenticated, bodyClass: document.body.className, rootHidden: document.querySelector("#ps-support-root")?.hidden, rootStyle: getComputedStyle(document.querySelector("#ps-support-root")).display, widgetScriptLoaded: [...document.scripts].some(s => s.src.includes("support-chat.js"))})"""), errors, flush=True)
         page.locator(".ps-support-launch").wait_for(state="visible", timeout=12000)
         mobile_support = page.locator(".ps-support-launch").bounding_box()
         assert mobile_alert and mobile_support
