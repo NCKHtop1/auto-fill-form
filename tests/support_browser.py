@@ -70,7 +70,7 @@ try:
         user_context,user,user_errors=page_for(browser,"user",390)
         assert user.locator(".ps-support-launch").is_visible()
         user.locator(".ps-support-launch").click()
-        user.get_by_role("button",name="Câu hỏi phổ biến").click()
+        user.locator('[data-support-tab="faq"]').click()
         assert user.locator(".ps-support-faq button").count()>=10
         user.locator(".ps-support-faq button").first.click()
         assert "Bước 1" in user.locator(".ps-support-answer").inner_text()
