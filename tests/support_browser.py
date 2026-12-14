@@ -95,7 +95,7 @@ try:
         assert "Quản trị viên online" in user.locator(".ps-support-launch").inner_text()
         user.locator(".ps-support-launch").click()
         user.get_by_role("button",name="Chat quản trị viên").click()
-        assert "Mình sẽ hướng dẫn bạn từng bước." in user.locator("#psSupportChat").inner_text()
+        user.locator("#psSupportChat").get_by_text("Mình sẽ hướng dẫn bạn từng bước.", exact=False).wait_for(state="visible", timeout=12000)
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")
