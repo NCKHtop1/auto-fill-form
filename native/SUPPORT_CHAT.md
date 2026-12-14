@@ -30,3 +30,7 @@ npm run check
 \`\`\`
 
 **Lưu ý:** websocket chưa có; cập nhật bằng polling 25 giây, hiệu quả với lượng khách truy cập nhỏ. Với nhiều người dùng đồng thời cần cân nhắc realtime broker hoặc Supabase Realtime và chống spam bằng IP/rate limit phân tán.
+
+## Vercel Hobby deployment
+
+The existing site already has 12 serverless functions. To avoid a paid plan upgrade, `/api/support-chat` is a **rewrite** in `native/vercel.json` to `/api/billing?service=support`. The billing function delegates the marked request to `native/lib/support-chat-http.js` and preserves the original `/api/support-chat` public endpoint, method, auth and message protocol. Do not recreate `native/api/support-chat.js`: that would exceed the 12-function Hobby limit. The Node test enforces the entrypoint count, rewrite and delegated HTTP behavior.
