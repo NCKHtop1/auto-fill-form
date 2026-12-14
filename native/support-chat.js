@@ -142,7 +142,7 @@ async function initialize(){
  root.hidden=false;
  await refreshStatus();if(admin)await pulse();
 }
-document.addEventListener('pandastudy:auth-ready',initialize);
+window.addEventListener('pandastudy:auth-ready',initialize);
 if(document.body.dataset.authenticated==='true')initialize();
 faqList();renderStatus();
 setInterval(()=>{if(document.body.dataset.authenticated!=='true')return;refreshStatus().then(pulse);if(opened&&tab==='chat')refreshChat()},25000);
