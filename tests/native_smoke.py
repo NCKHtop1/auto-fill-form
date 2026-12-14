@@ -109,11 +109,11 @@ try:
         assert "Dòng 4" in data_alert.inner_text()
         assert "hàng tiêu đề" in data_alert.inner_text()
         assert "Email hỗ trợ" in data_alert.inner_text()
-        assert "Zalo hỗ trợ" in data_alert.inner_text()
+        assert "Zalo hỗ trợ" not in data_alert.inner_text()
         assert data_alert.locator('a[href^="mailto:"]').count() == 1
         assert data_alert.locator('a[href^="mailto:"]').get_attribute("href").startswith(
             "mailto:trangnguyen11850.marketing@gmail.com?")
-        assert data_alert.locator('a[href="https://zalo.me/0349222590"]').count() == 1
+        assert data_alert.locator('a[href*="zalo.me"]').count() == 0
         assert "Dòng 4 có 2 cột" not in data_alert.locator('a[href^="mailto:"]').get_attribute("href")
         page.evaluate("""() => {
           Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
@@ -138,13 +138,14 @@ try:
         )""")
         assert page.locator('#toastWrap .guide-toast[data-issue-kind="system"]').count() == 1
         assert "Máy chủ PandaStudy" in page.locator('#toastWrap .guide-toast').last.inner_text()
-        # The toast must float above (not over) the fixed Zalo button on mobile.
+        # The toast must not overlap the new corner chat button on mobile.
         page.set_viewport_size({"width": 390, "height": 800})
         mobile_alert = page.locator("#toastWrap .guide-toast").last.bounding_box()
-        mobile_zalo = page.locator("#psZaloSupport").bounding_box()
-        assert mobile_alert and mobile_zalo
-        assert mobile_alert["y"] + mobile_alert["height"] <= mobile_zalo["y"] + 2, (
-            mobile_alert, mobile_zalo)
+        page.locator(".ps-support-launch").wait_for(state="visible")
+        mobile_support = page.locator(".ps-support-launch").bounding_box()
+        assert mobile_alert and mobile_support
+        assert mobile_alert["y"] + mobile_alert["height"] <= mobile_support["y"] + 2, (
+            mobile_alert, mobile_support)
         assert mobile_alert["x"] >= 0 and mobile_alert["x"] + mobile_alert["width"] <= 391
         page.locator("#toastWrap .guide-toast").last.locator(".guide-toast-close").click()
         page.set_viewport_size({"width": 1370, "height": 850})
