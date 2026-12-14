@@ -7,7 +7,8 @@ permissions:
   contents: read
 jobs:
   browser-smoke:
-    runs-on: ubuntu-latest
+    # Playwright 1.55's Chromium installer is incompatible with Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -22,6 +23,8 @@ jobs:
         run: node --check app.js
       - name: Blog JavaScript syntax
         run: node --check blog-data.js
+      - name: PandaStudy admin live chat browser UAT (mocked; no personal data)
+        run: .venv/bin/python tests/support_browser.py
       - name: Browser QA
         run: .venv/bin/python tests/smoke.py
       - name: PandaStudy native JavaScript and backend tests
