@@ -143,7 +143,6 @@ try:
         mobile_alert = page.locator("#toastWrap .guide-toast").last.bounding_box()
         page.locator(".ps-support-launch").wait_for(state="attached", timeout=12000)
         page.wait_for_function("document.body.dataset.authenticated === 'true'", timeout=12000)
-        print("SUPPORT_DIAGNOSTIC", page.evaluate("""() => ({authenticated: document.body.dataset.authenticated, bodyClass: document.body.className, rootHidden: document.querySelector("#ps-support-root")?.hidden, rootStyle: getComputedStyle(document.querySelector("#ps-support-root")).display, widgetScriptLoaded: [...document.scripts].some(s => s.src.includes("support-chat.js"))})"""), errors, flush=True)
         page.locator(".ps-support-launch").wait_for(state="visible", timeout=12000)
         mobile_support = page.locator(".ps-support-launch").bounding_box()
         assert mobile_alert and mobile_support
@@ -445,7 +444,7 @@ try:
         assert error_alert.is_visible(), "Corrupt Excel must raise a detailed data-type alert"
         assert "Tải Excel/CSV/JSON" in error_alert.inner_text()
         assert error_alert.locator('a[href^="mailto:"]').count() == 1
-        assert error_alert.locator('a[href="https://zalo.me/0349222590"]').count() == 1
+        assert error_alert.locator('a[href*="zalo.me"]').count() == 0
         assert not page.locator("#fillFromUploadedFile").is_checked(), (
             "New corrupt file left the old dataset active; must fail closed")
         page.locator("#buildPlanBtn").click()
