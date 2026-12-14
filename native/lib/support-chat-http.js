@@ -1,7 +1,7 @@
 'use strict';
 
-const auth = require('../lib/auth');
-const support = require('../lib/support-chat');
+const auth = require('./auth');
+const support = require('./support-chat');
 
 function error(res,cause) {
   const code=cause instanceof support.SupportError?cause.code:
