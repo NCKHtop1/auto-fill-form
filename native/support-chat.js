@@ -55,7 +55,7 @@ function faqDetail(index){
 function showTab(next){
  tab=next;faq.hidden=tab!=='faq';chat.hidden=tab!=='chat';compose.hidden=tab!=='chat';
  root.querySelectorAll('[data-support-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.supportTab===tab?'true':'false'));
- if(tab==='chat'){refreshChat();textarea.focus()}else{compose.hidden=true;faqList()}
+ if(tab==='chat'){if(verified)refreshChat();else chatLoading('Đang kết nối bộ phận hỗ trợ…');textarea.focus()}else{compose.hidden=true;faqList()}
 }
 function fmt(date){try{return new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}).format(new Date(date))}catch{return ''}}
 function bubble(msg){
@@ -115,7 +115,7 @@ async function refreshChat(){
 async function refreshStatus(){
  try{
   const data=await request('status');online=!!data.online;admin=!!data.isAdmin;verified=true;renderStatus();
- }catch(e){online=false;renderStatus()}
+ }catch(e){online=false;verified=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
 }
 async function pulse(){
  if(!admin||document.visibilityState==='hidden')return;
@@ -141,6 +141,7 @@ async function initialize(){
  if(document.body.dataset.authenticated!=='true')return;
  root.hidden=false;
  await refreshStatus();if(admin)await pulse();
+ if(opened&&tab==='chat'&&verified)await refreshChat();
 }
 window.addEventListener('pandastudy:auth-ready',initialize);
 if(document.body.dataset.authenticated==='true')initialize();
