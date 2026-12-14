@@ -26,10 +26,29 @@ test('presence tabs validate random-looking per-tab identifiers',()=>{
 });
 
 test('chat API prohibits unauthenticated requests and blocks unsafe methods',async()=>{
- const api=require('../api/support-chat');
+ const api=require('../lib/support-chat-http');
  const result={statusCode:200,headers:{},response:null};
  const res={setHeader(k,v){result.headers[k]=v;},status(code){result.statusCode=code;return this;},json(body){result.response=body;return this;}};
  await api({method:'DELETE',headers:{}},res);
  assert.equal(result.statusCode,405);
  assert.equal(result.headers.Allow,'GET, POST');
+});
+
+test('Vercel Hobby routes support through existing billing function, not an extra serverless entrypoint',async()=>{
+ const path=require('node:path');
+ const fs=require('node:fs');
+ const config=require('../vercel.json');
+ const route=(config.rewrites||[]).find(x=>x.source==='/api/support-chat');
+ assert.equal(route?.destination,'/api/billing?service=support');
+ assert.equal(fs.existsSync(path.join(__dirname,'../api/support-chat.js')),false);
+ const billingApi=require('../api/billing');
+ const response={statusCode:200,headers:{},payload:null};
+ const res={setHeader(k,v){response.headers[k]=v;},status(code){response.statusCode=code;return this;},json(body){response.payload=body;return this;}};
+ await billingApi({method:'DELETE',query:{service:'support'},headers:{}},res);
+ assert.equal(response.statusCode,405);
+ assert.equal(response.headers.Allow,'GET, POST');
+ const entries=fs.readdirSync(path.join(__dirname,'../api'),{withFileTypes:true});
+ const total=entries.filter(e=>e.isFile() && e.name.endsWith('.js')).length+
+   fs.readdirSync(path.join(__dirname,'../api/auth')).filter(n=>n.endsWith('.js')).length;
+ assert.ok(total<=12,'Hobby has at most 12 serverless entrypoints, got '+total);
 });
