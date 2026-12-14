@@ -5,6 +5,12 @@ const http = require('../lib/billing-http');
 const db = require('../lib/billing-db');
 
 module.exports = async function handler(req,res) {
+  // PandaStudy Hobby uses 12 functions max. A same-origin Vercel rewrite routes
+  // /api/support-chat to this existing function without changing its public URL.
+  // Chat retains its own verified Google identity and request validation.
+  if (req.query?.service === 'support') {
+    return require('../lib/support-chat-http')(req,res);
+  }
   http.headers(res);
   if (!['GET','POST'].includes(req.method)) return http.method(res,'GET, POST');
   try {
