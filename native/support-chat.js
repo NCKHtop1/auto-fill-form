@@ -1,0 +1,149 @@
+(function () {
+'use strict';
+const FAQ=[
+['Làm sao để nhập Google Form vào PandaStudy?','Bước 1: Đăng nhập Google.\nBước 2: Mở Google Form mà bạn có quyền quản lý, sao chép URL đầy đủ dạng /edit.\nBước 3: Tại PandaStudy, chọn phần Thiết lập form và dán link để nhập.\nBước 4: Kiểm tra số lượng câu hỏi, loại câu hỏi và thông tin bắt buộc trước khi tạo dữ liệu.\nLưu ý: Mẫu cần mở đúng quyền và phải đang chấp nhận câu trả lời nếu dự định gửi thử hợp lệ.'],
+['Tôi cần chuẩn bị file Excel, CSV hay JSON thế nào?','Dòng đầu tiên nên là tên cột rõ ràng, không trùng nhau. Dữ liệu mỗi người hoặc mỗi bản ghi nằm trên một dòng. Bạn có thể nhập Excel (.xlsx), CSV hoặc JSON theo đúng hướng dẫn nhập liệu trên trang.\nSau khi tải lên, kiểm tra phần xem trước, chọn ghép cột Excel với câu hỏi Google Form. Hệ thống sẽ báo lỗi nếu câu hỏi bắt buộc bị thiếu dữ liệu. Không gửi dữ liệu nghiên cứu nhạy cảm vào chat hỗ trợ.'],
+['Tại sao cột Excel không tự ghép đúng câu hỏi?','PandaStudy chỉ có thể tự gợi ý khi tên cột và nhãn câu hỏi đủ rõ, không gây nhầm lẫn. Nếu khác dấu, khác cách viết hoặc nhiều cột trùng nội dung, bạn cần chọn thủ công.\nTrong phần ánh xạ, chọn đúng cột tương ứng từng câu hỏi. Kiểm tra kỹ câu hỏi bắt buộc và dữ liệu trống, sau đó chạy bước kiểm tra lại.'],
+['Tùy chọn Random đều, tỷ lệ tùy chỉnh và giá trị cố định khác nhau gì?','Random đều: các đáp án hợp lệ được lựa chọn với xác suất gần như bằng nhau, không bảo đảm tỷ lệ chính xác trong mẫu nhỏ.\nTỷ lệ tùy chỉnh: bạn quy định tỷ trọng mong muốn của mỗi lựa chọn; tổng các tỷ lệ cần bằng 100%.\nGiá trị cố định: mọi dòng dùng cùng một lựa chọn đã chọn.\nChỉ sử dụng dữ liệu mô phỏng cho mục đích kiểm thử, minh họa hoặc học tập; không tạo câu trả lời giả cho nghiên cứu thật.'],
+['Cách xử lý thang Likert và câu hỏi dạng lưới?','Với thang Likert, cần bảo đảm giá trị tương ứng đúng nhãn đáp án trên Google Form. Có thể dùng nhãn chữ hoặc mã theo thứ tự lựa chọn khi giao diện hỗ trợ.\nVới câu hỏi dạng lưới, xem từng hàng lưới như một biến riêng. Ghép từng hàng với cột dữ liệu tương ứng, kiểm tra các hàng bắt buộc, rồi xem lại bản xem trước trước khi xuất.'],
+['Bước 4, 5, 6a, 6b và 6c làm gì?','Bước 4: thiết lập và kiểm tra kế hoạch dữ liệu.\nBước 5: xuất CSV xem trước; thao tác này KHÔNG gửi phản hồi vào Google Form.\nBước 6a: gửi một dòng thử vào biểu mẫu thử nghiệm mà bạn sở hữu hoặc được cho phép.\nBước 6b: chỉ sau khi xác minh dòng thử thành công, gửi các dòng còn lại theo đúng quyền được cấp.\nBước 6c: đối chiếu số phản hồi và báo cáo kết quả. Nếu không xác nhận được kết quả, không tự ý gửi lại vì có nguy cơ trùng.'],
+['Tại sao hệ thống báo lỗi khi gửi Google Form?','Một số nguyên nhân thường gặp: biểu mẫu đã đóng, yêu cầu đăng nhập/giới hạn một phản hồi, thiếu trường bắt buộc, dạng câu hỏi chưa hỗ trợ, sai ánh xạ, đường dẫn không hợp lệ hoặc máy chủ Google phản hồi không xác định.\nĐọc chính xác thông báo lỗi, sửa cấu hình rồi kiểm tra lại. Nếu kết quả lần gửi trước không rõ, hãy đối chiếu Google Forms hoặc Sheet trước khi thử lại để tránh phản hồi trùng.'],
+['Nạp tiền và số lượt sử dụng hoạt động thế nào?','Mở mục Nạp tiền trên PandaStudy, xem gói và chi phí hiển thị tại thời điểm thao tác, rồi thực hiện theo thông tin thanh toán chính thức trong trang. Sau khi báo đã chuyển khoản, yêu cầu có thể cần quản trị viên kiểm tra, xác nhận.\nSố dư gắn với tài khoản Google đã xác minh. Không gửi mật khẩu, OTP, ảnh giấy tờ hay thông tin ngân hàng nhạy cảm qua chat. Nếu nạp tiền chưa được cộng, cung cấp mã đơn hàng và thời điểm chuyển khoản để quản trị viên kiểm tra.'],
+['Tôi không thấy số lượt được cộng sau chuyển khoản?','Kiểm tra bạn đã đăng nhập đúng tài khoản Google sử dụng để tạo đơn. Vào mục Nạp tiền xem trạng thái yêu cầu, số tiền và mã đơn.\nNếu vẫn chờ duyệt, quản trị viên cần xác nhận giao dịch trước khi cộng lượt. Bạn có thể nhắn mã đơn hàng và thời điểm giao dịch tại đây; không gửi mật khẩu, OTP hoặc thông tin thẻ.'],
+['PandaStudy có hỗ trợ tư vấn SPSS, Stata và Python không?','PandaStudy có blog và các hướng dẫn thực hành phân tích dữ liệu với SPSS, Stata, Python. Bạn có thể đọc các bài trong mục Blog để tìm hiểu cách kiểm tra dữ liệu, xử lý missing, xây dựng lệnh và diễn giải kết quả.\nNếu muốn tư vấn một tình huống cụ thể, hãy mô tả câu hỏi nghiên cứu, loại biến, phần mềm và thông báo lỗi. Tránh gửi dữ liệu cá nhân hoặc toàn bộ dữ liệu khảo sát lên chat.'],
+['Chat với quản trị viên có phải AI trả lời không?','Không. Phần Câu hỏi phổ biến hiển thị lời giải thích có sẵn để bạn tự tra cứu ngay. Phần Chat trực tiếp chuyển tin nhắn đến quản trị viên PandaStudy. Khi biểu tượng xanh sáng nghĩa là phiên quản trị viên đang hoạt động trên website; khi offline bạn vẫn có thể gửi tin và nhận trả lời sau.']
+];
+const root=document.createElement('div');root.id='ps-support-root';root.hidden=true;
+root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Nhập tin nhắn cho quản trị viên…" required></textarea><button class="ps-support-send" type="submit">Gửi</button></form></section>';
+document.body.append(root);
+const $=sel=>root.querySelector(sel), launch=$('.ps-support-launch'),panel=$('.ps-support-panel'),faq=$('#psSupportFaq'),chat=$('#psSupportChat'),compose=$('#psSupportCompose'),textarea=$('textarea');
+let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0;
+const tabId=(()=>{try{return crypto.randomUUID()}catch{return 'tab-'+Math.random().toString(36).slice(2).padEnd(18,'0')}})();
+function el(name,cls,text){const item=document.createElement(name);if(cls)item.className=cls;if(text!==undefined)item.textContent=text;return item}
+function errorText(error){return error&&error.message?error.message:'Không kết nối được. Vui lòng thử lại.'}
+async function request(action,method='GET',params={}) {
+ let url='/api/support-chat';
+ const opt={credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}};
+ if(method==='GET'){url+='?'+new URLSearchParams({action,...params})}else{opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify({action,...params})}
+ const response=await fetch(url,opt);
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.ok) throw new Error(data.error||'Dịch vụ hỗ trợ chưa sẵn sàng.');
+ return data;
+}
+function renderStatus(){
+ $('.ps-support-dot').classList.toggle('online',online);
+ $('.ps-support-label').textContent=online?'Quản trị viên online':'Hỏi đáp & hỗ trợ';
+ $('.ps-support-caption').textContent=online?'● Đang trực tuyến · Nhắn ngay':'Câu hỏi phổ biến · Để lại tin nhắn';
+ $('.ps-support-head-status').textContent=online?'● Quản trị viên đang trực tuyến':'Quản trị viên đang offline · Vẫn nhận tin nhắn';
+ const badge=$('.ps-support-count');badge.hidden=unread<=0;badge.textContent=unread>99?'99+':String(unread);
+ if(admin){root.querySelector('[data-support-tab="chat"]').textContent='Hộp thư quản trị'+(unread?' ('+unread+')':'');}
+}
+function faqList(){
+ faq.replaceChildren();
+ faq.append(el('p','ps-support-intro','Chọn một câu hỏi để đọc hướng dẫn chi tiết. Nếu vẫn cần hỗ trợ, bạn có thể nhắn trực tiếp cho quản trị viên.'));
+ const list=el('div','ps-support-faq');
+ FAQ.forEach(([question],index)=>{const button=el('button','',question);button.type='button';button.addEventListener('click',()=>faqDetail(index));list.append(button)});
+ faq.append(list);
+}
+function faqDetail(index){
+ faq.replaceChildren();
+ const back=el('button','ps-support-back','← Tất cả câu hỏi');back.type='button';back.onclick=faqList;
+ const box=el('div','ps-support-answer');box.append(el('h3','',FAQ[index][0]),el('p','',FAQ[index][1]));
+ const next=el('button','ps-support-action','Tôi vẫn cần hỗ trợ →');next.type='button';next.onclick=()=>showTab('chat');
+ faq.append(back,box);box.append(next);
+}
+function showTab(next){
+ tab=next;faq.hidden=tab!=='faq';chat.hidden=tab!=='chat';compose.hidden=tab!=='chat';
+ root.querySelectorAll('[data-support-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.supportTab===tab?'true':'false'));
+ if(tab==='chat'){refreshChat();textarea.focus()}else{compose.hidden=true;faqList()}
+}
+function fmt(date){try{return new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}).format(new Date(date))}catch{return ''}}
+function bubble(msg){
+ const mine=admin?msg.sender_role==='admin':msg.sender_role==='user';
+ const b=el('div','ps-support-bubble'+(mine?' mine':''));b.append(document.createTextNode(msg.body||''));
+ b.append(el('small','',fmt(msg.created_at)));return b;
+}
+function chatLoading(text){chat.replaceChildren(el('p','ps-support-empty',text))}
+function renderMessages(){
+ chat.replaceChildren();const wrap=el('div','ps-support-chat');
+ if(admin&&activeConversation){const back=el('button','ps-support-back','← Tất cả hội thoại');back.type='button';back.onclick=()=>{activeConversation=null;refreshChat()};wrap.append(back)}
+ if(hasMore&&latestMessages.length){const more=el('button','ps-support-more','Tải tin nhắn cũ hơn');more.type='button';more.onclick=loadOlder;wrap.append(more)}
+ const bubbles=el('div','ps-support-bubbles');latestMessages.forEach(msg=>bubbles.append(bubble(msg)));
+ if(!latestMessages.length)bubbles.append(el('p','ps-support-empty','Bạn có thể mô tả vấn đề hoặc gửi câu hỏi. Tin nhắn sẽ được lưu để quản trị viên phản hồi.'));
+ wrap.append(bubbles);chat.append(wrap);chat.scrollTop=chat.scrollHeight;
+}
+async function loadOlder(){
+ if(!hasMore||!latestMessages.length)return;
+ const before=String(latestMessages[0].id);
+ try {
+  const res=await request(admin?'thread':'me','GET',admin?{conversationId:activeConversation,before}:{before});
+  const newOnes=res.messages||[];latestMessages=[...newOnes,...latestMessages];hasMore=!!res.hasMore;renderMessages();
+ }catch(e){showError(e)}
+}
+function showError(e){const old=chat.querySelector('.ps-support-error');if(old)old.remove();chat.prepend(el('p','ps-support-error',errorText(e)))}
+async function refreshChat(){
+ if(loading||!verified)return;
+ loading=true;
+ try{
+  if(admin&&!activeConversation){
+    compose.hidden=true;
+    const data=await request('inbox');
+    unread=data.totalUnread||0;renderStatus();chat.replaceChildren();
+    chat.append(el('p','ps-support-intro','Hộp thư riêng tư. Chọn một cuộc trò chuyện để xem và trả lời.'));
+    const conversations=data.conversations||[];
+    if(!conversations.length)chat.append(el('p','ps-support-empty','Chưa có tin nhắn từ người dùng.'));
+    for(const conversation of conversations){
+      const btn=el('button','ps-support-thread-button');btn.type='button';
+      const heading=el('strong','',conversation.user_email);if(Number(conversation.unread)>0)heading.append(el('b','',' '+conversation.unread+' mới'));
+      btn.append(heading,el('small','',(conversation.last_body||'Chưa có tin nhắn').slice(0,110)+' · '+fmt(conversation.last_message_at)));
+      btn.onclick=()=>{activeConversation=String(conversation.id);latestMessages=[];refreshChat()};chat.append(btn);
+    }
+  } else {
+    const data=await request(admin?'thread':'me','GET',admin?{conversationId:activeConversation}:{});
+    latestMessages=data.messages||[];hasMore=!!data.hasMore;
+    if(!admin)unread=data.unread||0;
+    renderStatus();renderMessages();
+    if((admin&&activeConversation)||(!admin&&data.conversation)){
+      const now=Date.now();
+      if(now-lastReadAt>6000){lastReadAt=now;request('read','POST',{conversationId:admin?activeConversation:undefined}).catch(()=>{});if(!admin){unread=0;renderStatus()}}
+    }
+    compose.hidden=false;
+  }
+ }catch(e){chatLoading(errorText(e));compose.hidden=true}
+ finally{loading=false}
+}
+async function refreshStatus(){
+ try{
+  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;verified=true;renderStatus();
+ }catch(e){online=false;renderStatus()}
+}
+async function pulse(){
+ if(!admin||document.visibilityState==='hidden')return;
+ try{await request('presence','POST',{tabId,active:true});online=true;renderStatus()}catch{online=false;renderStatus()}
+}
+async function leave(){if(admin){try{await request('presence','POST',{tabId,active:false})}catch{}}}
+function toggle(){opened=!opened;panel.hidden=!opened;launch.setAttribute('aria-expanded',String(opened));if(opened){showTab(tab)}else{launch.focus()}}
+launch.addEventListener('click',toggle);$('.ps-support-close').addEventListener('click',toggle);
+root.querySelectorAll('[data-support-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.supportTab)));
+compose.addEventListener('submit',async event=>{
+ event.preventDefault();if(loading)return;
+ const message=textarea.value.trim();if(!message)return;
+ if(admin&&!activeConversation){showError(new Error('Vui lòng chọn cuộc trò chuyện.'));return}
+ const button=$('.ps-support-send');button.disabled=true;
+ try{await request('send','POST',{message,...(admin?{conversationId:activeConversation}:{})});textarea.value='';await refreshChat()}
+ catch(e){showError(e)}finally{button.disabled=false;textarea.focus()}
+});
+textarea.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();compose.requestSubmit()}});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&opened)toggle()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshStatus().then(pulse);if(opened&&tab==='chat')refreshChat()}else leave()});
+window.addEventListener('pagehide',()=>{if(admin)navigator.sendBeacon&&navigator.sendBeacon('/api/support-chat',new Blob([JSON.stringify({action:'presence',tabId,active:false})],{type:'application/json'}))});
+async function initialize(){
+ if(document.body.dataset.authenticated!=='true')return;
+ root.hidden=false;
+ await refreshStatus();if(admin)await pulse();
+}
+document.addEventListener('pandastudy:auth-ready',initialize);
+if(document.body.dataset.authenticated==='true')initialize();
+faqList();renderStatus();
+setInterval(()=>{if(document.body.dataset.authenticated!=='true')return;refreshStatus().then(pulse);if(opened&&tab==='chat')refreshChat()},25000);
+})();
