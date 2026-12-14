@@ -141,7 +141,9 @@ try:
         # The toast must not overlap the new corner chat button on mobile.
         page.set_viewport_size({"width": 390, "height": 800})
         mobile_alert = page.locator("#toastWrap .guide-toast").last.bounding_box()
-        page.locator(".ps-support-launch").wait_for(state="visible")
+        page.locator(".ps-support-launch").wait_for(state="attached", timeout=12000)
+        page.wait_for_function("document.body.dataset.authenticated === 'true'", timeout=12000)
+        page.locator(".ps-support-launch").wait_for(state="visible", timeout=12000)
         mobile_support = page.locator(".ps-support-launch").bounding_box()
         assert mobile_alert and mobile_support
         assert mobile_alert["y"] + mobile_alert["height"] <= mobile_support["y"] + 2, (
