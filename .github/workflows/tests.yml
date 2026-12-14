@@ -38,6 +38,8 @@ jobs:
         run: node --test native/tests/live-form.test.js
       - name: PandaStudy blog and editor browser QA
         run: .venv/bin/python tests/native_smoke.py
+      - name: PandaStudy admin live chat browser UAT (mocked; no personal data)
+        run: .venv/bin/python tests/support_browser.py
       - name: QA submission flow browser test (mocked; no Google writes)
         run: .venv/bin/python tests/qa_browser.py
       - name: Mandatory login wall browser UAT (mocked; no external writes)
