@@ -34,3 +34,13 @@ npm run check
 ## Vercel Hobby deployment
 
 The existing site already has 12 serverless functions. To avoid a paid plan upgrade, `/api/support-chat` is a **rewrite** in `native/vercel.json` to `/api/billing?service=support`. The billing function delegates the marked request to `native/lib/support-chat-http.js` and preserves the original `/api/support-chat` public endpoint, method, auth and message protocol. Do not recreate `native/api/support-chat.js`: that would exceed the 12-function Hobby limit. The Node test enforces the entrypoint count, rewrite and delegated HTTP behavior.
+
+## PandaStudy v4 – two admins, private attachments and AI guidance
+
+- Verified Google admins: `trangnguyen11850@gmail.com` and `bennten008@gmail.com` (second account also has billing/blog admin privileges). The original configured BILLING_ADMIN_EMAILS values are preserved.
+- User chat supports paste screenshot (Ctrl+V), drag/drop and choosing up to two safe files, max 1,250,000 bytes each (to fit Vercel request limits). Accepted: PNG/JPG/WebP/GIF, PDF, XLS/XLSX/XLSM/ODS, CSV/TSV/JSON/TXT/LOG/MD/XML/YAML/IPYNB, DOC/DOCX/PPTX, SAV/DTA and code/script data text files. No executables/SVG/HTML. Files are stored privately in PostgreSQL; only the owner and the verified admins may fetch them.
+- Normal **Gửi**: human support only. **✨ Hỏi AI**: send to admin then call Vercel AI Gateway using project OIDC to analyze available screenshots, PDFs and sample previews. Save AI responses as separate `ai` role with a clear label. Never claim unsupported binary files were parsed. AI cannot change a users Google Form or payment status.
+- Server rate limits: max 12 human messages/min, 25 files and 15 MB per user per 24h; AI 4 requests per 10min, 24 per user per 24h, single reply per source message.
+- Deploy existing Vercel project `auto-fill-form`, folder `native`. Use its existing 12-function Hobby rewrite `/api/support-chat -> /api/billing?service=support`. `native/migrations/004_support_ai_attachments.sql` is additive and backend cold-start ensureSchema also performs this migration.
+- AI Gateway: request uses Vercel OIDC server-side (`x-vercel-oidc-token`) or optional `AI_GATEWAY_API_KEY`; model `google/gemini-3-flash`. If token, credits or provider is unavailable the UI must clearly say so and human chat must continue. Credits/usage may incur cost; set a budget in the Vercel AI Gateway console.
+- Update privacy notice before release; validate mobile, Google auth, admin review, binary ownership, and the AI labeled response. Do not upload sensitive production data in tests.
