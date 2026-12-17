@@ -70,6 +70,11 @@ test('images and data files are validated before private storage',()=>{
  assert.equal(attachments[0].mime,'image/png');
  assert.equal(attachments[0].size,png.length);
  assert.equal(attachments[1].preview,'variable,value\nV1,3');
+ const longName='A'.repeat(260)+'.png';
+ const named=files.normalizeAttachments([{name:longName,data:png.toString('base64')}]);
+ assert.equal(named[0].name.endsWith('.png'),true);
+ assert.ok(named[0].name.length<140);
+ assert.ok(named[0].name.includes('…'));
  assert.equal(files.isImage(attachments[0].mime),true);
  assert.throws(()=>files.normalizeAttachments([{name:'virus.exe',data:csv.toString('base64')}]),/chưa được hỗ trợ/);
  assert.throws(()=>files.normalizeAttachments([{name:'logo.svg',data:csv.toString('base64')}]),/chưa được hỗ trợ/);

@@ -268,7 +268,7 @@ async function claimAssist(user,messageId) {
     const msg=await client.query(
       'SELECT m.id,m.body,m.conversation_id FROM ps_support_messages m ' +
       'JOIN ps_support_conversations c ON c.id=m.conversation_id ' +
-      "WHERE m.id=$1 AND c.user_sub=$2 AND m.sender_role='user'",[id,user.sub]);
+      "WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')",[id,user.sub]);
     if(!msg.rowCount)fail(403,'NOT_YOUR_MESSAGE','Chỉ có thể nhờ AI phân tích tin nhắn do bạn gửi.');
     const job=await client.query('SELECT status,attempts,started_at,reply_message_id FROM ps_support_ai_jobs WHERE message_id=$1',[id]);
     if(job.rowCount){
@@ -301,13 +301,24 @@ async function aiContext(user,messageId) {
   const msg=await db.query(
     'SELECT m.id,m.body,m.conversation_id FROM ps_support_messages m '+
     'JOIN ps_support_conversations c ON c.id=m.conversation_id '+
-    "WHERE m.id=$1 AND c.user_sub=$2 AND m.sender_role='user'",[id,user.sub]);
+    "WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')",[id,user.sub]);
   if(!msg.rowCount)fail(403,'NOT_YOUR_MESSAGE','Không tìm thấy tin nhắn của bạn.');
-  const recent=await db.query('SELECT sender_role,body FROM ps_support_messages ' +
-    'WHERE conversation_id=$1 AND id <= $2 ORDER BY id DESC LIMIT 12',[msg.rows[0].conversation_id,id]);
+  const adminRequest=isAdmin(user);
+  // When an admin asks AI, never forward the customer's messages or attachments
+  // without their explicit opt-in. Only process that admin's own sent content.
+  const recent=await db.query('SELECT sender_role,body FROM ps_support_messages '+
+    'WHERE conversation_id=$1 AND id <= $2'+(adminRequest?' AND sender_sub=$3':'')+
+    ' ORDER BY id DESC LIMIT 12',
+    adminRequest?[msg.rows[0].conversation_id,id,user.sub]:[msg.rows[0].conversation_id,id]);
+  // A user commonly uploads a screenshot first, then sends the question. Include
+  // at most 2 recent files owned by the requestor, not files from other people.
   const attachments=await db.query(
-    'SELECT file_name,mime_type,size_bytes,content,preview FROM ps_support_attachments '+
-    'WHERE message_id=$1 ORDER BY id LIMIT 2',[id]);
+    'SELECT a.file_name,a.mime_type,a.size_bytes,a.content,a.preview '+
+    'FROM ps_support_attachments a JOIN ps_support_messages m ON m.id=a.message_id '+
+    'JOIN ps_support_messages target ON target.id=$3 '+
+    'WHERE m.conversation_id=$1 AND m.sender_sub=$2 AND m.id <= $3 '+
+    "AND m.created_at>=target.created_at-interval '2 hours' "+
+    'ORDER BY m.id DESC,a.id DESC LIMIT 2',[msg.rows[0].conversation_id,user.sub,id]);
   return {message:msg.rows[0],recent:recent.rows.reverse(),attachments:attachments.rows};
 }
 async function finishAssist(user,messageId,reply) {
@@ -317,7 +328,7 @@ async function finishAssist(user,messageId,reply) {
     const job=await client.query('SELECT status FROM ps_support_ai_jobs WHERE message_id=$1 AND user_sub=$2',[id,user.sub]);
     if(!job.rowCount)fail(403,'AI_JOB_NOT_FOUND','Không tìm thấy yêu cầu AI của bạn.');
     const msg=await client.query('SELECT m.conversation_id FROM ps_support_messages m '+
-      'JOIN ps_support_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND c.user_sub=$2',[id,user.sub]);
+      "JOIN ps_support_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')",[id,user.sub]);
     if(!msg.rowCount)fail(403,'NOT_YOUR_MESSAGE','Không tìm thấy tin nhắn của bạn.');
     const inserted=await client.query(
       'INSERT INTO ps_support_messages(conversation_id,sender_sub,sender_role,body,reply_to_message_id) '+
@@ -341,8 +352,8 @@ async function failAssist(user,messageId,code){
 }
 async function existingAIReply(user,replyId){
   const r=await db.query("SELECT m.id,m.body,m.sender_role,m.created_at FROM ps_support_messages m " +
-    'JOIN ps_support_conversations c ON c.id=m.conversation_id '+
-    "WHERE m.id=$1 AND c.user_sub=$2 AND m.sender_role='ai'",[validId(replyId),user.sub]);
+    'JOIN ps_support_messages original ON original.id=m.reply_to_message_id '+
+    "WHERE m.id=$1 AND original.sender_sub=$2 AND m.sender_role='ai'",[validId(replyId),user.sub]);
   return r.rows[0]?{...r.rows[0],attachments:[]}:null;
 }
 module.exports={ADMIN_EMAIL,ADMIN_EMAILS,HEARTBEAT_TTL_SECONDS,SupportError,verified,isAdmin,requireAdmin,

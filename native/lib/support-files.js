@@ -20,9 +20,15 @@ const IMAGES=new Set(['png','jpg','jpeg','webp','gif']);
 const TEXT=new Set(['txt','csv','tsv','json','md','log','sql','py','js','r','do','sps','xml','yaml','yml','ipynb']);
 function err(message) { const e=new Error(message);e.status=400;e.code='BAD_ATTACHMENT';throw e; }
 function cleanFileName(value){
- if(typeof value!=='string'||!value.trim())err('Tên tệp đính kèm không hợp lệ.');
- const name=value.normalize('NFC').replace(/^.*[\\/]/,'').replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'_').trim().slice(0,140);
- if(!name||name.startsWith('.')||name.length<3)err('Tên tệp không hợp lệ.');
+ if(typeof value!=='string'||!value.trim()||value.length>8192)err('Tên tệp đính kèm không hợp lệ.');
+ const raw=value.normalize('NFC').replace(/^.*[\\/]/,'').replace(/[\u0000-\u001f\u007f<>:"|?*]/g,'_').trim();
+ const dot=raw.lastIndexOf('.');
+ if(dot<1||dot===raw.length-1||raw.startsWith('.'))err('Tên tệp cần có phần mở rộng hợp lệ.');
+ const ext=raw.slice(dot).toLowerCase();
+ if(!/^\.[a-z0-9]{1,10}$/.test(ext))err('Định dạng tệp không hợp lệ.');
+ const stem=raw.slice(0,dot);
+ const name=(stem.length>105?stem.slice(0,76)+'…'+stem.slice(-16):stem)+ext;
+ if(!name||name.length>140)err('Tên tệp không hợp lệ.');
  return name;
 }
 function validMagic(buf,ext){
