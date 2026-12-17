@@ -45,3 +45,31 @@
  .ps-support-send{min-width:40px}
  .ps-support-attach{width:30px}
 }
+
+
+/* Support release fix: every text/image/file stays inside the chat column. */
+.ps-support-panel,.ps-support-content,.ps-support-chat,.ps-support-bubbles,
+.ps-support-bubble,.ps-support-bubble-body,.ps-support-compose,.ps-support-compose-line,
+.ps-support-files,.ps-support-file-chip,.ps-support-file-link,.ps-support-file-image{
+ box-sizing:border-box;min-width:0;
+}
+.ps-support-content{overflow-x:hidden!important;overscroll-behavior:contain}
+.ps-support-chat,.ps-support-bubbles{width:100%;max-width:100%}
+.ps-support-bubble{width:fit-content;max-width:calc(100% - 16px);overflow-wrap:anywhere;word-break:break-word}
+.ps-support-bubble.mine{max-width:calc(100% - 16px)}
+.ps-support-bubble-body,.ps-support-file-link,.ps-support-file-chip{overflow-wrap:anywhere;word-break:break-word}
+.ps-support-file-image{width:100%;max-width:100%;overflow:hidden}
+.ps-support-file-thumb{display:block;max-width:100%;width:auto;height:auto;max-height:166px;object-fit:contain}
+.ps-support-files{display:flex;flex-wrap:wrap;width:100%;max-width:100%;overflow:hidden}
+.ps-support-file-chip{display:inline-flex;align-items:center;max-width:100%;white-space:normal}
+.ps-support-compose-error{font-size:11px;line-height:1.55;font-weight:650;color:#ac2828;
+ padding:8px 10px;margin:7px 0 0!important;background:#fff1ef;
+ border:1px solid #f5ccc7;border-radius:9px;overflow-wrap:anywhere}
+.ps-support-compose-error[hidden],.ps-support-busy[hidden]{display:none!important}
+.ps-support-compose-line{max-width:100%}
+.ps-support-compose-line textarea{width:100%;min-width:0;flex:1}
+.ps-support-send,.ps-support-ask-ai{flex:none}
+@media(max-width:580px){
+ .ps-support-panel{max-width:calc(100vw - 16px)}
+ .ps-support-bubble{max-width:93%}
+}
