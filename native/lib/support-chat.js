@@ -8,6 +8,7 @@
 const db = require('./billing-db');
 const auth = require('./auth');
 const ADMIN_EMAIL = 'trangnguyen11850@gmail.com';
+const ADMIN_EMAILS = new Set([ADMIN_EMAIL, 'bennten008@gmail.com']);
 const HEARTBEAT_TTL_SECONDS = 85;
 const MAX_MESSAGE_LENGTH = 3000;
 let schemaPromise;
@@ -27,7 +28,7 @@ function verified(user) {
     fail(401, 'SIGN_IN_REQUIRED', 'Hãy đăng nhập lại bằng tài khoản Google đã xác minh.');
   return {sub:user.sub, email:user.email.toLowerCase(), email_verified:true};
 }
-function isAdmin(user) { return !!user && verified(user).email === ADMIN_EMAIL; }
+function isAdmin(user) { return !!user && ADMIN_EMAILS.has(verified(user).email); }
 function requireAdmin(user) {
   if (!isAdmin(user)) fail(403, 'ADMIN_ONLY', 'Chỉ quản trị viên PandaStudy có quyền truy cập hộp thư.');
 }
@@ -193,6 +194,6 @@ async function send(user,input) {
     return {conversationId:id,message:posted.rows[0]};
   });
 }
-module.exports={ADMIN_EMAIL,HEARTBEAT_TTL_SECONDS,SupportError,verified,isAdmin,requireAdmin,
+module.exports={ADMIN_EMAIL,ADMIN_EMAILS,HEARTBEAT_TTL_SECONDS,SupportError,verified,isAdmin,requireAdmin,
   ensureSchema,currentUser,online,heartbeat,myHistory,adminInbox,adminThread,markRead,send,
   cleanMessage,cleanTabId};
