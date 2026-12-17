@@ -55,8 +55,8 @@ function renderStatus(){
  $('.ps-support-ask-ai').disabled=!aiReady||sending;
  $('.ps-support-ask-ai').title=aiReady?'Gửi tin vào hội thoại và nhận hướng dẫn AI':'AI chưa được cấu hình hoặc chưa sẵn sàng';
  $('.ps-support-privacy').textContent=admin?
-    'Gửi: trả lời người dùng. Gửi & AI: gửi tin và nhờ AI phân tích công khai trong hội thoại. Kiểm tra và ẩn dữ liệu nhạy cảm trước khi gửi.':
-    'Gửi: nhắn quản trị viên. Hỏi AI: gửi kèm nội dung và file tới dịch vụ AI. Hãy ẩn dữ liệu nhạy cảm. Tối đa 2 tệp, 1,25 MB/tệp.';
+    'Gửi: trả lời người dùng. Gửi & AI: chỉ phân tích tin/file do chính bạn gửi, không tự chuyển dữ liệu người dùng cho AI. Ẩn thông tin nhạy cảm.':
+    'Gửi: nhắn quản trị viên. Hỏi AI: phân tích tin và ảnh/file bạn đã gửi gần đây (2 giờ), kể cả khi ô nhập trống. Ẩn dữ liệu nhạy cảm; tối đa 2 tệp, 1,25 MB/tệp.';
 }
 function faqList(){
  faq.replaceChildren();
