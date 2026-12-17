@@ -21,7 +21,7 @@ def next_message(role,body,attachments=None):
     state["counter"]+=1
     return {"id":state["counter"],"sender_role":role,"body":body,"attachments":attachments or [],"created_at":"2026-12-14T10:20:00.000Z"}
 
-def page_for(browser,role,width,ai_available=True):
+def page_for(browser,role,width,ai_available=True,ai_denied=False):
     context=browser.new_context(viewport={"width":width,"height":850})
     page=context.new_page()
     errors=[]
@@ -61,6 +61,11 @@ def page_for(browser,role,width,ai_available=True):
             result.update({"conversationId":"1","message":msg})
         elif action=="assist":
             state["ai_calls"]+=1
+            if ai_denied:
+                route.fulfill(status=503,content_type="application/json",
+                  body=json.dumps({"ok":False,"code":"AI_CUSTOMER_VERIFICATION_REQUIRED",
+                    "error":"Vercel AI Gateway yêu cầu xác minh phương thức thanh toán để dùng tín dụng miễn phí."},ensure_ascii=False))
+                return
             msg=next_message("ai","**1. Mình hiểu vấn đề:** lỗi nhập Excel.\n**2. Nguyên nhân có thể:** sai tên cột.\n**3. Bạn hãy kiểm tra:** so tên cột với câu hỏi, sửa ánh xạ rồi thử lại.")
             rows.append(msg)
             result.update({"model":"google/gemini-3-flash","message":msg})
@@ -198,6 +203,20 @@ try:
         assert not admin_off_errors,admin_off_errors
         admin_off_context.close()
         offline_context.close()
+        # If the OIDC token is present but the real Gateway rejects billing
+        # with 403, show the backend's explanation without swallowing the error.
+        denied_context,denied,denied_errors=page_for(browser,"user",390,ai_available=True,ai_denied=True)
+        denied.locator(".ps-support-launch").click()
+        denied.get_by_role("button",name="Chat quản trị viên").click()
+        denied.locator(".ps-support-compose textarea").fill("Tại sao nhập Excel không được?")
+        calls_before=state["ai_calls"]
+        denied.locator(".ps-support-ask-ai").click()
+        denied.get_by_text("AI Gateway yêu cầu xác minh phương thức thanh toán",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==calls_before+1
+        assert denied.locator(".ps-support-ask-ai").is_enabled()
+        assert denied.locator(".ps-support-send").is_enabled()
+        assert not denied_errors,denied_errors
+        denied_context.close()
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")
