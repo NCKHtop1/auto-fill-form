@@ -6,6 +6,8 @@ const support=require('../lib/support-chat');
 test('administrator is a server-verified Google identity',()=>{
  const user={sub:'google-id-123',email:'TrangNguyen11850@gmail.com',email_verified:true};
  assert.equal(support.isAdmin(user),true);
+ assert.equal(support.isAdmin({...user,email:'bennten008@gmail.com'}),true);
+ assert.equal(require('../lib/billing').isAdmin({...user,email:'bennten008@gmail.com'}),true);
  assert.equal(support.isAdmin({...user,email:'someone@example.com'}),false);
  assert.throws(()=>support.isAdmin({...user,email_verified:false}),/đăng nhập lại/);
  assert.throws(()=>support.isAdmin({...user,sub:''}),/đăng nhập lại/);
@@ -51,4 +53,62 @@ test('Vercel Hobby routes support through existing billing function, not an extr
  const total=entries.filter(e=>e.isFile() && e.name.endsWith('.js')).length+
    fs.readdirSync(path.join(__dirname,'../api/auth')).filter(n=>n.endsWith('.js')).length;
  assert.ok(total<=12,'Hobby has at most 12 serverless entrypoints, got '+total);
+});
+
+test('images and data files are validated before private storage',()=>{
+ const files=require('../lib/support-files');
+ const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(40,1)]);
+ const csv=Buffer.from('variable,value\nV1,3\nV2,4','utf8');
+ const attachments=files.normalizeAttachments([
+  {name:'loi.png',data:png.toString('base64')},
+  {name:'data.csv',data:csv.toString('base64'),preview:'variable,value\nV1,3'}
+ ]);
+ assert.equal(attachments.length,2);
+ assert.equal(attachments[0].mime,'image/png');
+ assert.equal(attachments[0].size,png.length);
+ assert.equal(attachments[1].preview,'variable,value\nV1,3');
+ assert.equal(files.isImage(attachments[0].mime),true);
+ assert.throws(()=>files.normalizeAttachments([{name:'virus.exe',data:csv.toString('base64')}]),/chưa được hỗ trợ/);
+ assert.throws(()=>files.normalizeAttachments([{name:'logo.svg',data:csv.toString('base64')}]),/chưa được hỗ trợ/);
+ assert.throws(()=>files.normalizeAttachments([{name:'fake.png',data:csv.toString('base64')}]),/không khớp/);
+ assert.throws(()=>files.normalizeAttachments([{name:'big.csv',data:Buffer.alloc(1250001,65).toString('base64')}]),/quá lớn|vượt/);
+ assert.throws(()=>files.normalizeAttachments([
+  {name:'a.csv',data:csv.toString('base64')},
+  {name:'b.csv',data:csv.toString('base64')},
+  {name:'c.csv',data:csv.toString('base64')}
+ ]),/2 tệp/);
+ assert.throws(()=>files.normalizeAttachments([{name:'bad.csv',data:'a@ba'}]),/không hợp lệ/);
+});
+
+test('Panda AI uses server-only credentials, reads images/PDF and formats practical guidance',async()=>{
+ const ai=require('../lib/support-ai');
+ const png=Buffer.from('89504e470d0a1a0a','hex');
+ const context={
+  message:{id:'1',body:'Lỗi import file'},
+  recent:[{sender_role:'user',body:'Mình tải file không được'}],
+  attachments:[
+   {file_name:'screenshot.png',mime_type:'image/png',size_bytes:png.length,content:png,preview:''},
+   {file_name:'bang.csv',mime_type:'text/csv',size_bytes:8,content:Buffer.from('a,b\n1,2'),preview:'a,b\n1,2'},
+   {file_name:'ketqua.sav',mime_type:'application/octet-stream',size_bytes:3,content:Buffer.from('abc'),preview:''}
+  ]
+ };
+ assert.equal(ai.ready({headers:{}}),false);
+ const parts=ai.contentParts(context);
+ assert(parts.some(x=>x.type==='image_url'&&x.image_url.url.startsWith('data:image/png;base64,')));
+ assert(parts.some(x=>x.type==='text'&&x.text.includes('a,b')));
+ assert(parts.some(x=>x.type==='text'&&x.text.includes('AI chưa trích xuất')));
+ const original=global.fetch;
+ let apiCall;
+ try{
+  global.fetch=async(_url,init)=>{
+   apiCall={url:_url,body:JSON.parse(init.body)};
+   return {ok:true,json:async()=>({choices:[{message:{content:'1. Kiểm tra tên cột, kiểm tra 2. Sửa ánh xạ'}}]})};
+  };
+  const response=await ai.diagnose(
+   {headers:{'x-vercel-oidc-token':'test-token-with-at-least-20-characters'}},context);
+  assert(response.text.includes('Kiểm tra'));
+  assert.equal(apiCall.url,'https://ai-gateway.vercel.sh/v1/chat/completions');
+  assert.equal(apiCall.body.model,'google/gemini-3-flash');
+  assert(apiCall.body.messages.some(m=>m.role==='system'&&m.content.includes('Nguyên nhân')));
+ }finally{global.fetch=original;}
 });
