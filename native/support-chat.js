@@ -52,8 +52,8 @@ function renderStatus(){
  if(admin){root.querySelector('[data-support-tab="chat"]').textContent='Hộp thư quản trị'+(unread?' ('+unread+')':'');}
  $('.ps-support-ask-ai').hidden=false;
  $('.ps-support-ask-ai').textContent=admin?'✨ Gửi & AI':'✨ Hỏi AI';
- // AI cannot be used until Vercel AI Gateway is activated. Keep this button
- // clickable so the person sees a clear explanation instead of a silent grey CTA.
+ // When direct API key is missing, keep this button clickable to explain setup.
+ // Never silently disable Hỏi AI without explaining why.
  $('.ps-support-ask-ai').disabled=sending;
  $('.ps-support-ask-ai').classList.toggle('ps-support-ask-ai-offline',!aiReady);
  $('.ps-support-ask-ai').title=aiReady?'Gửi tin và nhận hướng dẫn từ Panda AI':'Xem vì sao Panda AI chưa sẵn sàng';
@@ -63,10 +63,10 @@ function renderStatus(){
   'Panda AI chưa có API key. Quản trị viên hãy thêm GEMINI_API_KEY hoặc GROQ_API_KEY vào Vercel Environment Variables.':
   'Panda AI chưa được cấu hình API key. Bạn vẫn có thể gửi ảnh/file và nhắn quản trị viên.';
  $('.ps-support-ai-setup-link').hidden=!(admin&&!aiReady);
-  if(aiReady&&!aiSupportsImages) $('.ps-support-privacy').textContent='Panda AI đang dùng '+aiProvider+' chỉ hỗ trợ văn bản. Ảnh/PDF không được đọc trực tiếp; hãy mô tả lỗi hoặc gửi CSV.';
  $('.ps-support-privacy').textContent=admin?
     'Gửi: trả lời người dùng. Gửi & AI: chỉ phân tích tin/file do chính bạn gửi, không tự chuyển dữ liệu người dùng cho AI. Ẩn thông tin nhạy cảm.':
     'Gửi: nhắn quản trị viên. Hỏi AI: phân tích tin và ảnh/file bạn đã gửi gần đây (2 giờ), kể cả khi ô nhập trống. Ẩn dữ liệu nhạy cảm; tối đa 2 tệp, 1,25 MB/tệp.';
+  if(aiReady&&!aiSupportsImages) $('.ps-support-privacy').textContent='Panda AI đang dùng '+aiProvider+' chỉ hỗ trợ văn bản. Ảnh/PDF không được đọc trực tiếp; hãy mô tả lỗi hoặc gửi CSV.';
 }
 function faqList(){
  faq.replaceChildren();
