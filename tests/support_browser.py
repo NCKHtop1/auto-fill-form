@@ -197,7 +197,7 @@ try:
         assert admin_off.locator(".ps-support-ask-ai").is_enabled()
         assert admin_off.locator(".ps-support-ai-setup-link").is_visible()
         admin_off.locator(".ps-support-ask-ai").click()
-        admin_off.get_by_text("Panda AI chưa có API key",exact=False).wait_for(state="visible",timeout=12000)
+        admin_off.locator(".ps-support-compose-error").get_by_text("Panda AI chưa có API key",exact=False).wait_for(state="visible",timeout=12000)
         assert state["ai_calls"]==offline_ai_before
         assert not offline_errors,offline_errors
         assert not admin_off_errors,admin_off_errors
