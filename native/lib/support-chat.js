@@ -328,7 +328,7 @@ async function finishAssist(user,messageId,reply) {
     const job=await client.query('SELECT status FROM ps_support_ai_jobs WHERE message_id=$1 AND user_sub=$2',[id,user.sub]);
     if(!job.rowCount)fail(403,'AI_JOB_NOT_FOUND','Không tìm thấy yêu cầu AI của bạn.');
     const msg=await client.query('SELECT m.conversation_id FROM ps_support_messages m '+
-      'JOIN ps_support_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')',[id,user.sub]);
+      "JOIN ps_support_conversations c ON c.id=m.conversation_id WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')",[id,user.sub]);
     if(!msg.rowCount)fail(403,'NOT_YOUR_MESSAGE','Không tìm thấy tin nhắn của bạn.');
     const inserted=await client.query(
       'INSERT INTO ps_support_messages(conversation_id,sender_sub,sender_role,body,reply_to_message_id) '+
