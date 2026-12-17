@@ -106,17 +106,30 @@ test('Panda AI uses server-only credentials, reads images/PDF and formats practi
  assert(parts.some(x=>x.type==='text'&&x.text.includes('a,b')));
  assert(parts.some(x=>x.type==='text'&&x.text.includes('AI chưa trích xuất')));
  const original=global.fetch;
+ const oldKey=process.env.AI_GATEWAY_API_KEY,oldOidc=process.env.VERCEL_OIDC_TOKEN;
  let apiCall;
  try{
+  // A user-supplied x-vercel-oidc-token header is NOT a trusted credential.
+  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':'forged-user-token-this-is-long'}}),false);
+  process.env.VERCEL_OIDC_TOKEN='local-verified-test-oidc-token-at-least-30-characters';
   global.fetch=async(_url,init)=>{
    apiCall={url:_url,body:JSON.parse(init.body)};
    return {ok:true,json:async()=>({choices:[{message:{content:'1. Kiểm tra tên cột, kiểm tra 2. Sửa ánh xạ'}}]})};
   };
-  const response=await ai.diagnose(
-   {headers:{'x-vercel-oidc-token':'test-token-with-at-least-20-characters'}},context);
+  const response=await ai.diagnose({headers:{}},context);
   assert(response.text.includes('Kiểm tra'));
   assert.equal(apiCall.url,'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(apiCall.body.model,'google/gemini-3-flash');
   assert(apiCall.body.messages.some(m=>m.role==='system'&&m.content.includes('Nguyên nhân')));
- }finally{global.fetch=original;}
+  global.fetch=async()=>({ok:false,status:403,json:async()=>({error:{code:'customer_verification_required'}})});
+  await assert.rejects(()=>ai.diagnose({headers:{}},context),e=>
+    e.code==='AI_CUSTOMER_VERIFICATION_REQUIRED'&&e.message.includes('phương thức thanh toán'));
+  global.fetch=async()=>({ok:false,status:403,json:async()=>({error:{code:'model_access_denied'}})});
+  await assert.rejects(()=>ai.diagnose({headers:{}},context),e=>
+    e.code==='AI_UPSTREAM_403_model_access_denied'&&e.message.includes('quyền truy cập'));
+ }finally{
+  global.fetch=original;
+  if(oldOidc===undefined)delete process.env.VERCEL_OIDC_TOKEN;else process.env.VERCEL_OIDC_TOKEN=oldOidc;
+  if(oldKey===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldKey;
+ }
 });
