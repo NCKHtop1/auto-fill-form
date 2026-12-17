@@ -29,7 +29,7 @@ function notificationTransportConfigured() {
 }
 function adminEmails() {
   const configured=String(process.env.BILLING_ADMIN_EMAILS || '').toLowerCase().split(',').map(x => x.trim()).filter(validEmail);
-  return [...new Set([...configured,'bennten008@gmail.com'])];
+  return [...new Set(configured.includes('trangnguyen11850@gmail.com') ? [...configured,'bennten008@gmail.com'] : configured)];
 }
 function bankConfig() {
   return Object.freeze({
