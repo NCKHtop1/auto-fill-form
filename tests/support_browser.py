@@ -142,7 +142,7 @@ try:
         assert state["ai_calls"]==before_ai+1
         assert len([r for r in rows if r["sender_role"]=="user"])==before_rows
         # A long pasted filename must retain its extension and never widen the widget.
-        payload=b"\\x89PNG\\r\\n\\x1a\\n"+b"A"*48
+        payload=bytes([137,80,78,71,13,10,26,10])+b'A'*48
         user.locator("#psSupportFileInput").set_input_files({
           "name":"A"*240+".png","mimeType":"image/png","buffer":payload
         })
@@ -159,7 +159,7 @@ try:
         assert admin.locator(".ps-support-ask-ai").is_visible()
         admin.locator(".ps-support-compose textarea").fill("Các bước xử lý lỗi vừa rồi?")
         admin.locator(".ps-support-ask-ai").click()
-        admin.locator(".ps-support-ai-bubble").first.wait_for(state="visible",timeout=12000)
+        admin.wait_for_function("document.querySelectorAll('#psSupportChat .ps-support-ai-bubble').length >= 3",timeout=12000)
         assert state["ai_calls"]==before_ai+2
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
