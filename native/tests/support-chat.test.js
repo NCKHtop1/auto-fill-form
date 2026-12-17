@@ -7,7 +7,10 @@ test('administrator is a server-verified Google identity',()=>{
  const user={sub:'google-id-123',email:'TrangNguyen11850@gmail.com',email_verified:true};
  assert.equal(support.isAdmin(user),true);
  assert.equal(support.isAdmin({...user,email:'bennten008@gmail.com'}),true);
- assert.equal(require('../lib/billing').isAdmin({...user,email:'bennten008@gmail.com'}),true);
+ const prior=process.env.BILLING_ADMIN_EMAILS;
+ try{process.env.BILLING_ADMIN_EMAILS='trangnguyen11850@gmail.com';
+  assert.equal(require('../lib/billing').isAdmin({...user,email:'bennten008@gmail.com'}),true);
+ }finally{if(prior===undefined)delete process.env.BILLING_ADMIN_EMAILS;else process.env.BILLING_ADMIN_EMAILS=prior;}
  assert.equal(support.isAdmin({...user,email:'someone@example.com'}),false);
  assert.throws(()=>support.isAdmin({...user,email_verified:false}),/đăng nhập lại/);
  assert.throws(()=>support.isAdmin({...user,sub:''}),/đăng nhập lại/);
