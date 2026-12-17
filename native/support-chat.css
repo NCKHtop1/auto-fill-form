@@ -73,3 +73,12 @@
  .ps-support-panel{max-width:calc(100vw - 16px)}
  .ps-support-bubble{max-width:93%}
 }
+
+
+/* AI activation state: never show an inert, unexplained button. */
+.ps-support-ask-ai.ps-support-ask-ai-offline{
+ background:#657785!important;color:#fff!important;opacity:1!important;cursor:help!important;
+}
+.ps-support-ai-state{padding:8px 10px;border:1px solid #e9d6ae;border-radius:10px;background:#fff9ec;color:#7b511d;font-size:11px;line-height:1.6;margin:8px 0 0!important;overflow-wrap:anywhere}
+.ps-support-ai-state[hidden],.ps-support-ai-setup-link[hidden]{display:none!important}
+.ps-support-ai-setup-link{display:block;color:#185d49;text-decoration:underline;font-size:11px;font-weight:700;padding-top:4px}

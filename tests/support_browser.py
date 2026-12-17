@@ -21,7 +21,7 @@ def next_message(role,body,attachments=None):
     state["counter"]+=1
     return {"id":state["counter"],"sender_role":role,"body":body,"attachments":attachments or [],"created_at":"2026-12-14T10:20:00.000Z"}
 
-def page_for(browser,role,width):
+def page_for(browser,role,width,ai_available=True,ai_denied=False):
     context=browser.new_context(viewport={"width":width,"height":850})
     page=context.new_page()
     errors=[]
@@ -36,7 +36,7 @@ def page_for(browser,role,width):
         action=data.get("action") or params.get("action",["status"])[0]
         result={"ok":True}
         if action=="status":
-            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":True})
+            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":ai_available})
         elif action=="presence":
             if role!="admin":
                 route.fulfill(status=403,content_type="application/json",body='{"ok":false,"error":"Forbidden"}')
@@ -61,6 +61,11 @@ def page_for(browser,role,width):
             result.update({"conversationId":"1","message":msg})
         elif action=="assist":
             state["ai_calls"]+=1
+            if ai_denied:
+                route.fulfill(status=503,content_type="application/json",
+                  body=json.dumps({"ok":False,"code":"AI_CUSTOMER_VERIFICATION_REQUIRED",
+                    "error":"Vercel AI Gateway yêu cầu xác minh phương thức thanh toán để dùng tín dụng miễn phí."},ensure_ascii=False))
+                return
             msg=next_message("ai","**1. Mình hiểu vấn đề:** lỗi nhập Excel.\n**2. Nguyên nhân có thể:** sai tên cột.\n**3. Bạn hãy kiểm tra:** so tên cột với câu hỏi, sửa ánh xạ rồi thử lại.")
             rows.append(msg)
             result.update({"model":"google/gemini-3-flash","message":msg})
@@ -161,6 +166,57 @@ try:
         admin.locator(".ps-support-ask-ai").click()
         admin.wait_for_function("document.querySelectorAll('#psSupportChat .ps-support-ai-bubble').length >= 3",timeout=12000)
         assert state["ai_calls"]==before_ai+2
+        # Production-like case: the Gateway is NOT activated. AI button must
+        # NOT be disabled or silently ignore a click, and no AI call is sent.
+        offline_context,offline,offline_errors=page_for(browser,"user",390,ai_available=False)
+        offline.locator(".ps-support-launch").click()
+        offline.get_by_role("button",name="Chat quản trị viên").click()
+        offline.locator(".ps-support-compose textarea").wait_for(state="visible",timeout=12000)
+        assert offline.locator(".ps-support-ask-ai").is_enabled()
+        assert offline.locator("#psSupportAIState").is_visible()
+        offline_ai_before=state["ai_calls"]
+        offline.locator(".ps-support-ask-ai").click()
+        offline.get_by_text("Panda AI hiện chưa được quản trị viên kích hoạt",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==offline_ai_before
+        # Uploading a data file and regular chat must STILL work without AI.
+        file_before=len(state["uploads"])
+        offline.locator("#psSupportFileInput").set_input_files({
+          "name":"kiem-tra.csv","mimeType":"text/csv","buffer":b"column,value\nA,1\n"
+        })
+        offline.locator(".ps-support-compose textarea").fill("Kiểm tra upload khi AI chưa kích hoạt")
+        offline.locator(".ps-support-send").click()
+        offline.get_by_text("Kiểm tra upload khi AI chưa kích hoạt",exact=False).wait_for(state="visible",timeout=12000)
+        assert len(state["uploads"])==file_before+1
+        assert state["uploads"][-1]["name"]=="kiem-tra.csv"
+        assert offline.locator(".ps-support-panel").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+        admin_off_context,admin_off,admin_off_errors=page_for(browser,"admin",1280,ai_available=False)
+        admin_off.locator(".ps-support-launch").click()
+        admin_off.get_by_role("button",name="Hộp thư quản trị").click()
+        admin_off.get_by_role("button",name="student@example.test").click()
+        admin_off.locator(".ps-support-compose textarea").wait_for(state="visible",timeout=12000)
+        assert admin_off.locator(".ps-support-ask-ai").is_enabled()
+        assert admin_off.locator(".ps-support-ai-setup-link").is_visible()
+        admin_off.locator(".ps-support-ask-ai").click()
+        admin_off.get_by_text("nhóm Vercel ngochailuong cần xác minh phương thức thanh toán",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==offline_ai_before
+        assert not offline_errors,offline_errors
+        assert not admin_off_errors,admin_off_errors
+        admin_off_context.close()
+        offline_context.close()
+        # If the OIDC token is present but the real Gateway rejects billing
+        # with 403, show the backend's explanation without swallowing the error.
+        denied_context,denied,denied_errors=page_for(browser,"user",390,ai_available=True,ai_denied=True)
+        denied.locator(".ps-support-launch").click()
+        denied.get_by_role("button",name="Chat quản trị viên").click()
+        denied.locator(".ps-support-compose textarea").fill("Tại sao nhập Excel không được?")
+        calls_before=state["ai_calls"]
+        denied.locator(".ps-support-ask-ai").click()
+        denied.get_by_text("AI Gateway yêu cầu xác minh phương thức thanh toán",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==calls_before+1
+        assert denied.locator(".ps-support-ask-ai").is_enabled()
+        assert denied.locator(".ps-support-send").is_enabled()
+        assert not denied_errors,denied_errors
+        denied_context.close()
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")

@@ -107,10 +107,16 @@ test('Panda AI uses server-only credentials, reads images/PDF and formats practi
  assert(parts.some(x=>x.type==='text'&&x.text.includes('AI chưa trích xuất')));
  const original=global.fetch;
  const oldKey=process.env.AI_GATEWAY_API_KEY,oldOidc=process.env.VERCEL_OIDC_TOKEN;
+ const oldVercel=process.env.VERCEL,oldVercelEnv=process.env.VERCEL_ENV;
  let apiCall;
  try{
-  // A user-supplied x-vercel-oidc-token header is NOT a trusted credential.
-  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':'forged-user-token-this-is-long'}}),false);
+  // A user-supplied x-vercel-oidc-token header is not trusted outside Vercel.
+  const platformHeader='example.jwt-part.containing-token-over-30-characters';
+  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':platformHeader}}),false);
+  // Vercel injects the OIDC header in live Functions, NOT process.env.
+  process.env.VERCEL='1';process.env.VERCEL_ENV='production';
+  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':platformHeader}}),true);
+  delete process.env.VERCEL;delete process.env.VERCEL_ENV;
   process.env.VERCEL_OIDC_TOKEN='local-verified-test-oidc-token-at-least-30-characters';
   global.fetch=async(_url,init)=>{
    apiCall={url:_url,body:JSON.parse(init.body)};
@@ -131,5 +137,7 @@ test('Panda AI uses server-only credentials, reads images/PDF and formats practi
   global.fetch=original;
   if(oldOidc===undefined)delete process.env.VERCEL_OIDC_TOKEN;else process.env.VERCEL_OIDC_TOKEN=oldOidc;
   if(oldKey===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldKey;
+  if(oldVercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=oldVercel;
+  if(oldVercelEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldVercelEnv;
  }
 });

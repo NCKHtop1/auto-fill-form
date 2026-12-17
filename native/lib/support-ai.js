@@ -17,11 +17,18 @@ const SYSTEM=[
 "Nếu người dùng nói không làm được nhưng thiếu thông tin, đưa checklist đầu tiên và hỏi lỗi cụ thể. Bạn không phải quản trị viên thật.",
 "Nếu cần kiểm tra giao dịch hoặc sửa quyền tài khoản, khuyên nhắn quản trị viên trong chat này."
 ].join('\n');
-function getAuth(_req){
- // AI Gateway uses the deployment's own OIDC token. Never trust an inbound
- // client-supplied header as a gateway credential.
- const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
- return typeof token==='string'&&token.length>20?token:null;
+function getAuth(req){
+ // On Vercel Functions, OIDC is injected into the current request through
+ // x-vercel-oidc-token. VERCEL_OIDC_TOKEN is for builds/local dev.
+ // Do not accept arbitrary client-provided headers outside Vercel runtime.
+ const key=process.env.AI_GATEWAY_API_KEY;
+ if(typeof key==='string'&&key.length>20)return key;
+ const runtimeToken=process.env.VERCEL==='1'&&process.env.VERCEL_ENV&&
+   req?.headers?.['x-vercel-oidc-token'];
+ if(typeof runtimeToken==='string'&&runtimeToken.length>20&&
+    runtimeToken.split('.').length===3)return runtimeToken;
+ const local=process.env.VERCEL_OIDC_TOKEN;
+ return typeof local==='string'&&local.length>20?local:null;
 }
 function ready(req){return !!getAuth(req);}
 function cleanHistory(messages){
