@@ -232,27 +232,40 @@ async function prepareAttachment(file){
  }
  return {name:safeFileName(file.name),data:base64(bytes),preview};
 }
-async function sendWithMode(askAI){
- if(sending||loading)return;
- const message=textarea.value.trim();
- if(!message&&!pendingFiles.length)return;
- if(admin&&!activeConversation){showError(new Error('Vui lòng chọn cuộc trò chuyện.'));return}
- if(askAI&&!aiReady){showError(new Error('AI chưa sẵn sàng. Hãy gửi quản trị viên để được hỗ trợ.'));return}
- sending=true;$('.ps-support-send').disabled=true;renderStatus();
- let sent=null;
+async function callPandaAI(messageId){
+ showBusy('Panda AI đang phân tích câu hỏi, ảnh và file gần đây…');
  try{
-   showBusy(pendingFiles.length?'Đang đọc và kiểm tra tệp đính kèm…':'Đang gửi tin nhắn…');
-   const attachments=await Promise.all(pendingFiles.map(prepareAttachment));
-   sent=await request('send','POST',{message,attachments,...(admin?{conversationId:activeConversation}:{})});
-   textarea.value='';pendingFiles=[];renderPendingFiles();await refreshChat();
-   if(askAI){
-     showBusy('Panda AI đang đọc mô tả, ảnh và dữ liệu mẫu để hướng dẫn kiểm tra từng bước…');
-     try{
-       await request('assist','POST',{messageId:String(sent.message.id)});
-       await refreshChat();
-     }catch(error){
-       showError(new Error('Tin đã gửi tới quản trị viên. Panda AI chưa trả lời: '+errorText(error)));
-     }
+   await request('assist','POST',{messageId:String(messageId)});
+   await refreshChat();
+ }catch(error){
+   showError(new Error('Panda AI chưa trả lời: '+errorText(error)));
+ }
+}
+async function sendWithMode(askAI){
+ if(sending)return;
+ const message=textarea.value.trim(),hasFiles=pendingFiles.length>0;
+ if(!message&&!hasFiles&&!askAI)return;
+ if(admin&&!activeConversation){showError(new Error('Hãy chọn cuộc trò chuyện cần hỗ trợ.'));return}
+ if(askAI&&!aiReady){showError(new Error('AI chưa sẵn sàng. Hãy kiểm tra cấu hình AI Gateway hoặc nhắn quản trị viên.'));return}
+ // If a user first sends a screenshot, then clicks Hỏi AI with an empty input,
+ // use that last original message rather than silently doing nothing.
+ const existing=askAI&&!message&&!hasFiles?
+   [...latestMessages].reverse().find(msg=>msg.sender_role===(admin?'admin':'user')):null;
+ if(askAI&&!message&&!hasFiles&&!existing){
+   showError(new Error('Hãy gửi một tin nhắn hoặc ảnh trước, rồi chọn Hỏi AI.'));return;
+ }
+ clearError();
+ sending=true;$('.ps-support-send').disabled=true;renderStatus();
+ try{
+   if(existing){
+     await callPandaAI(existing.id);
+   }else{
+     showBusy(hasFiles?'Đang kiểm tra và gửi tệp đính kèm…':'Đang gửi tin nhắn…');
+     const attachments=await Promise.all(pendingFiles.map(prepareAttachment));
+     const sent=await request('send','POST',{message,attachments,...(admin?{conversationId:activeConversation}:{})});
+     textarea.value='';pendingFiles=[];renderPendingFiles();
+     await refreshChat();
+     if(askAI)await callPandaAI(sent.message.id);
    }
  }catch(error){
    showError(error);
