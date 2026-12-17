@@ -16,17 +16,17 @@ server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str
 Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_address[1]}"
 rows=[]
-state={"online":False,"counter":0}
-def next_message(role,body):
+state={"online":False,"counter":0,"uploads":[],"ai_calls":0}
+def next_message(role,body,attachments=None):
     state["counter"]+=1
-    return {"id":state["counter"],"sender_role":role,"body":body,"created_at":"2026-12-14T10:20:00.000Z"}
+    return {"id":state["counter"],"sender_role":role,"body":body,"attachments":attachments or [],"created_at":"2026-12-14T10:20:00.000Z"}
 
 def page_for(browser,role,width):
     context=browser.new_context(viewport={"width":width,"height":850})
     page=context.new_page()
     errors=[]
     page.on("pageerror",lambda e:errors.append(str(e)))
-    user_email="trangnguyen11850@gmail.com" if role=="admin" else "student@example.test"
+    user_email="bennten008@gmail.com" if role=="admin" else "student@example.test"
     page.route("**/api/auth/status",lambda route:route.fulfill(status=200,content_type="application/json",body=json.dumps({"configured":True,"signedIn":True,"email":user_email})))
     def api(route):
         req=route.request
@@ -36,7 +36,7 @@ def page_for(browser,role,width):
         action=data.get("action") or params.get("action",["status"])[0]
         result={"ok":True}
         if action=="status":
-            result.update({"isAdmin":role=="admin","online":state["online"]})
+            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":True})
         elif action=="presence":
             if role!="admin":
                 route.fulfill(status=403,content_type="application/json",body='{"ok":false,"error":"Forbidden"}')
@@ -50,9 +50,20 @@ def page_for(browser,role,width):
         elif action=="thread":
             result.update({"conversation":{"id":"1","user_email":"student@example.test"},"messages":rows[:],"hasMore":False})
         elif action=="send":
-            msg=next_message(role,data.get("message",""))
+            attachments=[]
+            for file in data.get("attachments",[]):
+                state["uploads"].append(file)
+                attachments.append({"id":str(len(state["uploads"])),"name":file["name"],
+                                    "mime":"text/csv" if file["name"].endswith(".csv") else "image/png",
+                                    "size":len(file["data"])//2})
+            msg=next_message(role,data.get("message",""),attachments)
             rows.append(msg)
             result.update({"conversationId":"1","message":msg})
+        elif action=="assist":
+            state["ai_calls"]+=1
+            msg=next_message("ai","**1. Mình hiểu vấn đề:** lỗi nhập Excel.\n**2. Nguyên nhân có thể:** sai tên cột.\n**3. Bạn hãy kiểm tra:** so tên cột với câu hỏi, sửa ánh xạ rồi thử lại.")
+            rows.append(msg)
+            result.update({"model":"google/gemini-3-flash","message":msg})
         elif action=="read":
             result.update({"read":True})
         else:
@@ -96,6 +107,29 @@ try:
         user.locator(".ps-support-launch").click()
         user.get_by_role("button",name="Chat quản trị viên").click()
         user.locator("#psSupportChat").get_by_text("Mình sẽ hướng dẫn bạn từng bước.", exact=False).wait_for(state="visible", timeout=12000)
+        # Upload CSV and request detailed AI diagnosis. All network operations are mocked.
+        user.locator("#psSupportFileInput").set_input_files({"name":"data.csv","mimeType":"text/csv","buffer":b"column,value\nA,7\n"})
+        assert user.locator(".ps-support-file-chip").count()==1
+        user.locator(".ps-support-compose textarea").fill("Mình tải CSV nhưng tên cột không khớp")
+        user.locator(".ps-support-ask-ai").click()
+        user.locator("#psSupportChat").get_by_text("Mình hiểu vấn đề:",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==1
+        assert len(state["uploads"])==1
+        assert state["uploads"][0]["name"]=="data.csv"
+        assert "column,value" in state["uploads"][0].get("preview","")
+        assert user.locator(".ps-support-ai-bubble").count()==1
+        # Paste a screenshot into the chat input (no native file picker needed).
+        user.locator(".ps-support-compose textarea").evaluate("""el => {
+           const data=new DataTransfer();
+           data.items.add(new File([new Uint8Array([137,80,78,71,13,10,26,10])],"anh-loi.png",{type:"image/png"}));
+           el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+        }""")
+        assert user.locator(".ps-support-file-chip").count()==1
+        user.locator(".ps-support-compose textarea").fill("Ảnh chụp lỗi")
+        user.locator(".ps-support-send").click()
+        user.locator("#psSupportChat").get_by_text("Ảnh chụp lỗi",exact=False).wait_for(state="visible",timeout=12000)
+        assert len(state["uploads"])==2
+        assert state["uploads"][1]["name"]=="anh-loi.png"
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")
