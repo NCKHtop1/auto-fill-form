@@ -88,56 +88,64 @@ test('images and data files are validated before private storage',()=>{
  assert.throws(()=>files.normalizeAttachments([{name:'bad.csv',data:'a@ba'}]),/không hợp lệ/);
 });
 
-test('Panda AI uses server-only credentials, reads images/PDF and formats practical guidance',async()=>{
+test('Panda AI uses direct Gemini REST for image/PDF diagnosis and Groq for text', async()=>{
  const ai=require('../lib/support-ai');
  const png=Buffer.from('89504e470d0a1a0a','hex');
  const context={
-  message:{id:'1',body:'Lỗi import file'},
+  message:{id:'1',body:'Lỗi khi nhập CSV của tôi'},
   recent:[{sender_role:'user',body:'Mình tải file không được'}],
   attachments:[
-   {file_name:'screenshot.png',mime_type:'image/png',size_bytes:png.length,content:png,preview:''},
-   {file_name:'bang.csv',mime_type:'text/csv',size_bytes:8,content:Buffer.from('a,b\n1,2'),preview:'a,b\n1,2'},
-   {file_name:'ketqua.sav',mime_type:'application/octet-stream',size_bytes:3,content:Buffer.from('abc'),preview:''}
+   {file_name:'loi.png',mime_type:'image/png',size_bytes:png.length,content:png,preview:''},
+   {file_name:'soso.pdf',mime_type:'application/pdf',size_bytes:8,content:Buffer.from('%PDF-1.5'),preview:''},
+   {file_name:'bang.csv',mime_type:'text/csv',size_bytes:8,content:Buffer.from('a,b\n1,2'),preview:'a,b\n1,2'}
   ]
  };
- assert.equal(ai.ready({headers:{}}),false);
- const parts=ai.contentParts(context);
- assert(parts.some(x=>x.type==='image_url'&&x.image_url.url.startsWith('data:image/png;base64,')));
- assert(parts.some(x=>x.type==='text'&&x.text.includes('a,b')));
- assert(parts.some(x=>x.type==='text'&&x.text.includes('AI chưa trích xuất')));
- const original=global.fetch;
- const oldKey=process.env.AI_GATEWAY_API_KEY,oldOidc=process.env.VERCEL_OIDC_TOKEN;
- const oldVercel=process.env.VERCEL,oldVercelEnv=process.env.VERCEL_ENV;
- let apiCall;
+ const envKeys=['GEMINI_API_KEY','GOOGLE_API_KEY','GROQ_API_KEY','PANDA_AI_PROVIDER'];
+ const oldEnv=Object.fromEntries(envKeys.map(key=>[key,process.env[key]]));
+ const previousFetch=global.fetch;
  try{
-  // A user-supplied x-vercel-oidc-token header is not trusted outside Vercel.
-  const platformHeader='example.jwt-part.containing-token-over-30-characters';
-  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':platformHeader}}),false);
-  // Vercel injects the OIDC header in live Functions, NOT process.env.
-  process.env.VERCEL='1';process.env.VERCEL_ENV='production';
-  assert.equal(ai.ready({headers:{'x-vercel-oidc-token':platformHeader}}),true);
-  delete process.env.VERCEL;delete process.env.VERCEL_ENV;
-  process.env.VERCEL_OIDC_TOKEN='local-verified-test-oidc-token-at-least-30-characters';
-  global.fetch=async(_url,init)=>{
-   apiCall={url:_url,body:JSON.parse(init.body)};
-   return {ok:true,json:async()=>({choices:[{message:{content:'1. Kiểm tra tên cột, kiểm tra 2. Sửa ánh xạ'}}]})};
-  };
-  const response=await ai.diagnose({headers:{}},context);
-  assert(response.text.includes('Kiểm tra'));
-  assert.equal(apiCall.url,'https://ai-gateway.vercel.sh/v1/chat/completions');
-  assert.equal(apiCall.body.model,'google/gemini-3-flash');
-  assert(apiCall.body.messages.some(m=>m.role==='system'&&m.content.includes('Nguyên nhân')));
-  global.fetch=async()=>({ok:false,status:403,json:async()=>({error:{code:'customer_verification_required'}})});
-  await assert.rejects(()=>ai.diagnose({headers:{}},context),e=>
-    e.code==='AI_CUSTOMER_VERIFICATION_REQUIRED'&&e.message.includes('phương thức thanh toán'));
-  global.fetch=async()=>({ok:false,status:403,json:async()=>({error:{code:'model_access_denied'}})});
-  await assert.rejects(()=>ai.diagnose({headers:{}},context),e=>
-    e.code==='AI_UPSTREAM_403_model_access_denied'&&e.message.includes('quyền truy cập'));
- }finally{
-  global.fetch=original;
-  if(oldOidc===undefined)delete process.env.VERCEL_OIDC_TOKEN;else process.env.VERCEL_OIDC_TOKEN=oldOidc;
-  if(oldKey===undefined)delete process.env.AI_GATEWAY_API_KEY;else process.env.AI_GATEWAY_API_KEY=oldKey;
-  if(oldVercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=oldVercel;
-  if(oldVercelEnv===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=oldVercelEnv;
+   for(const key of envKeys)delete process.env[key];
+   assert.equal(ai.ready(),false);
+   await assert.rejects(()=>ai.diagnose({},context),e=>e.code==='AI_KEY_MISSING');
+   process.env.GEMINI_API_KEY='example-gemini-developer-api-key-safe-for-tests';
+   assert.equal(ai.ready(),true);
+   assert.equal(ai.info().supportsImages,true);
+   let sent;
+   global.fetch=async(url,opts)=>{
+      sent={url,headers:opts.headers,body:JSON.parse(opts.body)};
+      return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'**1. Nguyên nhân:** sai tên cột.'},{text:' **2. Kiểm tra:** tên Excel và Forms.'}]}}]})};
+   };
+   const response=await ai.diagnose({},context);
+   assert.equal(response.provider,'gemini');
+   assert.match(response.text,/Nguyên nhân/);
+   assert(sent.url.includes('/models/gemini-3.5-flash-lite:generateContent'));
+   assert.equal(sent.headers['x-goog-api-key'],process.env.GEMINI_API_KEY);
+   assert.equal(sent.body.contents[0].role,'user');
+   assert(sent.body.contents[0].parts.some(x=>x.inlineData&&x.inlineData.mimeType==='image/png'));
+   assert(sent.body.contents[0].parts.some(x=>x.inlineData&&x.inlineData.mimeType==='application/pdf'));
+   assert(!JSON.stringify(sent.body).includes('AI_GATEWAY_API_KEY'));
+   global.fetch=async()=>({ok:false,status:403,json:async()=>({error:{status:'PERMISSION_DENIED'}})});
+   await assert.rejects(()=>ai.diagnose({},context),e=>e.code.includes('GEMINI_403')&&/API.*từ chối/.test(e.message));
+   delete process.env.GEMINI_API_KEY;
+   process.env.GROQ_API_KEY='example-groq-developer-api-key-safe-for-tests';
+   global.fetch=async(url,opts)=>{
+      sent={url,headers:opts.headers,body:JSON.parse(opts.body)};
+      return {ok:true,json:async()=>({choices:[{message:{content:'Kiểm tra đúng cột dữ liệu và tên câu hỏi.'}}]})};
+   };
+   const groq=await ai.diagnose({},context);
+   assert.equal(groq.provider,'groq');
+   assert.equal(groq.model,'openai/gpt-oss-20b');
+   assert.equal(sent.url,'https://api.groq.com/openai/v1/chat/completions');
+   assert.match(sent.headers.Authorization,/^Bearer /);
+   assert.match(JSON.stringify(sent.body),/không có quyền xem trực tiếp/);
+   assert(!JSON.stringify(sent.body).includes('inlineData'));
+   assert.equal(ai.info().supportsImages,false);
+   process.env.PANDA_AI_PROVIDER='gemini';
+   assert.equal(ai.ready(),false,'Explicit Gemini selection must not silently send private data to Groq');
+ } finally {
+   global.fetch=previousFetch;
+   for(const key of envKeys){
+     if(oldEnv[key]===undefined)delete process.env[key];else process.env[key]=oldEnv[key];
+   }
  }
 });
