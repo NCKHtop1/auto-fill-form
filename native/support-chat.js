@@ -19,6 +19,7 @@ document.body.append(root);
 const $=sel=>root.querySelector(sel), launch=$('.ps-support-launch'),panel=$('.ps-support-panel'),faq=$('#psSupportFaq'),chat=$('#psSupportChat'),compose=$('#psSupportCompose'),textarea=$('textarea');
 let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,aiReady=false,sending=false;
 let pendingFiles=[];
+let refreshQueued=false;
 const tabId=(()=>{try{return crypto.randomUUID()}catch{return 'tab-'+Math.random().toString(36).slice(2).padEnd(18,'0')}})();
 function el(name,cls,text){const item=document.createElement(name);if(cls)item.className=cls;if(text!==undefined)item.textContent=text;return item}
 function errorText(error){return error&&error.message?error.message:'Không kết nối được. Vui lòng thử lại.'}
@@ -129,7 +130,8 @@ function showError(e){
 }
 function clearError(){const node=$('.ps-support-compose-error');node.hidden=true;node.textContent='';}
 async function refreshChat(){
- if(loading||!verified)return;
+ if(!verified)return;
+ if(loading){refreshQueued=true;return;}
  loading=true;
  try{
   if(admin&&!activeConversation){
@@ -157,7 +159,7 @@ async function refreshChat(){
     compose.hidden=false;
   }
  }catch(e){chatLoading(errorText(e));compose.hidden=true}
- finally{loading=false}
+ finally{loading=false;if(refreshQueued){refreshQueued=false;Promise.resolve().then(refreshChat)}}
 }
 async function refreshStatus(){
  try{
@@ -173,6 +175,19 @@ function toggle(){opened=!opened;panel.hidden=!opened;launch.setAttribute('aria-
 launch.addEventListener('click',toggle);$('.ps-support-close').addEventListener('click',toggle);
 root.querySelectorAll('[data-support-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.supportTab)));
 const MAX_ATTACH_BYTES=1250000,MAX_ATTACH_COUNT=2;
+function safeFileName(name){
+ const raw=String(name||'file').replace(/^.*[\\/]/,'').replace(/[\u0000-\u001f<>:"|?*]/g,'_').trim();
+ const dot=raw.lastIndexOf('.');
+ const ext=dot>=0?raw.slice(dot).toLowerCase():'.png';
+ const stem=dot>=0?raw.slice(0,dot):raw;
+ const base=stem.length>105?stem.slice(0,76)+'-'+stem.slice(-16):stem;
+ return (base||'file')+ext;
+}
+function shortFileName(value,max=40){
+ const name=String(value||'file');if(name.length<=max)return name;
+ const pos=name.lastIndexOf('.');const ext=pos>0?name.slice(pos):'';
+ return name.slice(0,Math.max(8,max-11-ext.length))+'…'+name.slice(-8-ext.length);
+}
 const extensions=new Set('png jpg jpeg webp gif pdf csv tsv json txt xlsx xls xlsm ods doc docx pptx md log sql py js r do sps sav dta xml yaml yml ipynb'.split(' '));
 function showBusy(message){
  const node=$('.ps-support-busy');node.hidden=!message;node.textContent=message||'';
@@ -180,7 +195,8 @@ function showBusy(message){
 function renderPendingFiles(){
  const box=$('#psSupportFiles');box.replaceChildren();box.hidden=pendingFiles.length===0;
  pendingFiles.forEach((file,index)=>{
-   const item=el('span','ps-support-file-chip','📎 '+file.name+' ('+Math.round(file.size/1024)+' KB)');
+   const item=el('span','ps-support-file-chip','📎 '+shortFileName(file.name)+' ('+Math.round(file.size/1024)+' KB)');
+   item.title=file.name;
    const remove=el('button','ps-support-remove-file','×');remove.type='button';remove.title='Gỡ tệp';remove.setAttribute('aria-label','Gỡ tệp '+file.name);
    remove.addEventListener('click',()=>{pendingFiles.splice(index,1);renderPendingFiles()});item.append(remove);box.append(item);
  });
@@ -214,7 +230,7 @@ async function prepareAttachment(file){
      preview=preview.slice(0,12000);
    }catch{preview='';}
  }
- return {name:file.name,data:base64(bytes),preview};
+ return {name:safeFileName(file.name),data:base64(bytes),preview};
 }
 async function sendWithMode(askAI){
  if(sending||loading)return;
@@ -252,8 +268,10 @@ textarea.addEventListener('paste',event=>{
  const images=items.filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
  if(!images.length)return;
  event.preventDefault();
- addFiles(images.map((file,index)=>new File([file],file.name&&file.name.includes('.')?file.name:
-   'anh-dan-'+Date.now()+'-'+index+'.png',{type:file.type})));
+ addFiles(images.map((file,index)=>{
+   const type=file.type==='image/jpeg'?'jpg':file.type==='image/webp'?'webp':file.type==='image/gif'?'gif':'png';
+   return new File([file],'anh-dan-'+Date.now()+'-'+index+'.'+type,{type:file.type});
+ }));
 });
 panel.addEventListener('dragover',event=>{if(event.dataTransfer?.types?.includes('Files'))event.preventDefault()});
 panel.addEventListener('drop',event=>{
