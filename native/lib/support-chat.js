@@ -285,8 +285,10 @@ async function claimAssist(user,messageId) {
       "WHERE user_sub=$1 AND started_at>now()-interval '10 minutes'",[user.sub]);
     const daily=await client.query('SELECT count(*)::integer AS day FROM ps_support_ai_jobs '+
       "WHERE user_sub=$1 AND started_at>now()-interval '1 day'",[user.sub]);
-    if(recent.rows[0].minute>=4||daily.rows[0].day>=24)
-      fail(429,'AI_QUOTA','Bạn đã đạt giới hạn tư vấn AI. Hãy dùng chat quản trị hoặc quay lại sau.');
+    const global=await client.query('SELECT count(*)::integer AS total FROM ps_support_ai_jobs ' +
+      "WHERE started_at>now()-interval '1 day'");
+    if(recent.rows[0].minute>=4||daily.rows[0].day>=24||global.rows[0].total>=120)
+      fail(429,'AI_QUOTA','AI đã đạt giới hạn hỗ trợ trong thời gian này. Bạn vẫn có thể nhắn quản trị viên.');
     await client.query('INSERT INTO ps_support_ai_jobs(message_id,user_sub,status,started_at) '+
       "VALUES($1,$2,'processing',now()) ON CONFLICT(message_id) DO UPDATE " +
       "SET status='processing',attempts=ps_support_ai_jobs.attempts+1,started_at=now(),finished_at=NULL",
