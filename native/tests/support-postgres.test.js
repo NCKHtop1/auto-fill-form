@@ -73,7 +73,27 @@ test('Support v4 migrates legacy messages and isolates private uploads/AI replie
   assert.equal(adminResponse.message.sender_role,'admin');
   const after=await support.myHistory(user);
   assert.equal(after.messages.length,3);
-  console.log('PASS support v4: legacy upgrade, private files, second admin, AI idempotency');
+  // An admin may analyze ONLY the text/file they personally sent.
+  // Sending a user's private attachment to AI requires the user's opt-in.
+  const adminClaim=await support.claimAssist(admin,adminResponse.message.id);
+  assert.equal(adminClaim.cached,false);
+  const adminContext=await support.aiContext(admin,adminResponse.message.id);
+  assert(adminContext.recent.every(item=>item.sender_role==='admin'));
+  assert.equal(adminContext.attachments.length,0);
+  const adminAnswer=await support.finishAssist(admin,adminResponse.message.id,'Hãy kiểm tra hình thức file.');
+  assert.equal(adminAnswer.sender_role,'ai');
+  const adminCached=await support.claimAssist(admin,adminResponse.message.id);
+  assert.equal(adminCached.cached,true);
+  assert.equal((await support.existingAIReply(admin,adminCached.replyId)).sender_role,'ai');
+  assert.equal(await support.existingAIReply(stranger,adminCached.replyId),null);
+  // A user can upload an image first, then ask AI about it in a second message.
+  const followup=await support.send(user,{message:'Bạn xem lại ảnh mình đã gửi được không?'});
+  const followupContext=await support.aiContext(user,followup.message.id);
+  assert.equal(followupContext.attachments.length,1);
+  assert.equal(followupContext.attachments[0].file_name,'screenshot.png');
+  assert.equal(Buffer.compare(followupContext.attachments[0].content,png),0);
+  await assert.rejects(()=>support.claimAssist(stranger,followup.message.id),e=>e.status===403);
+  console.log('PASS support: admin AI with strict ownership, prior screenshot context, private attachments');
  }finally{
   db.setTestAdapter(null);
   if(oldEnv.node===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=oldEnv.node;
