@@ -46,7 +46,7 @@ module.exports=async function handler(req,res) {
     await support.ensureSchema();
     if(req.method==='GET') {
       const action=String(req.query?.action||'status');
-      if(action==='status') return res.json({ok:true,isAdmin:support.isAdmin(user),online:await support.online(),aiAvailable:ai.ready(req)});
+      if(action==='status') return res.json({ok:true,isAdmin:support.isAdmin(user),online:await support.online(),aiAvailable:ai.ready(),aiProvider:ai.info().label,aiModel:ai.info().model,aiSupportsImages:ai.info().supportsImages});
       if(action==='attachment') {
         const file=await support.attachmentForUser(user,req.query?.id);
         const inline=supportFiles.isImage(file.mime_type);
@@ -69,7 +69,7 @@ module.exports=async function handler(req,res) {
       const msgId=input.messageId;
       const claim=await support.claimAssist(user,msgId);
       if(claim.cached) {
-        return res.json({ok:true,cached:true,model:ai.MODEL,
+        return res.json({ok:true,cached:true,model:ai.info().model,
           message:await support.existingAIReply(user,claim.replyId)});
       }
       try {

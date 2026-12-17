@@ -11,13 +11,13 @@ const FAQ=[
 ['Nạp tiền và số lượt sử dụng hoạt động thế nào?','Mở mục Nạp tiền trên PandaStudy, xem gói và chi phí hiển thị tại thời điểm thao tác, rồi thực hiện theo thông tin thanh toán chính thức trong trang. Sau khi báo đã chuyển khoản, yêu cầu có thể cần quản trị viên kiểm tra, xác nhận.\nSố dư gắn với tài khoản Google đã xác minh. Không gửi mật khẩu, OTP, ảnh giấy tờ hay thông tin ngân hàng nhạy cảm qua chat. Nếu nạp tiền chưa được cộng, cung cấp mã đơn hàng và thời điểm chuyển khoản để quản trị viên kiểm tra.'],
 ['Tôi không thấy số lượt được cộng sau chuyển khoản?','Kiểm tra bạn đã đăng nhập đúng tài khoản Google sử dụng để tạo đơn. Vào mục Nạp tiền xem trạng thái yêu cầu, số tiền và mã đơn.\nNếu vẫn chờ duyệt, quản trị viên cần xác nhận giao dịch trước khi cộng lượt. Bạn có thể nhắn mã đơn hàng và thời điểm giao dịch tại đây; không gửi mật khẩu, OTP hoặc thông tin thẻ.'],
 ['PandaStudy có hỗ trợ tư vấn SPSS, Stata và Python không?','PandaStudy có blog và các hướng dẫn thực hành phân tích dữ liệu với SPSS, Stata, Python. Bạn có thể đọc các bài trong mục Blog để tìm hiểu cách kiểm tra dữ liệu, xử lý missing, xây dựng lệnh và diễn giải kết quả.\nNếu muốn tư vấn một tình huống cụ thể, hãy mô tả câu hỏi nghiên cứu, loại biến, phần mềm và thông báo lỗi. Tránh gửi dữ liệu cá nhân hoặc toàn bộ dữ liệu khảo sát lên chat.'],
-['Chat với quản trị viên có phải AI trả lời không?','Không. Phần Câu hỏi phổ biến hiển thị lời giải thích có sẵn để bạn tự tra cứu ngay. Phần Chat trực tiếp chuyển tin nhắn đến quản trị viên PandaStudy. Khi biểu tượng xanh sáng nghĩa là phiên quản trị viên đang hoạt động trên website; khi offline bạn vẫn có thể gửi tin và nhận trả lời sau.']
+['Chat với quản trị viên có phải AI trả lời không?','Không. Nút Gửi chuyển tin tới quản trị viên thật. Nút Hỏi AI dùng API AI do quản trị viên cấu hình (Gemini hoặc Groq), các tin trả lời được ghi nhãn Panda AI. FAQ là lời giải thích có sẵn.']
 ];
 const root=document.createElement('div');root.id='ps-support-root';root.hidden=true;
-root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><div class="ps-support-files" id="psSupportFiles" hidden></div><div class="ps-support-compose-line"><label class="ps-support-attach" title="Đính kèm ảnh hoặc file dữ liệu" aria-label="Đính kèm tệp">📎<input type="file" id="psSupportFileInput" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.tsv,.json,.txt,.xlsx,.xls,.xlsm,.ods,.doc,.docx,.pptx,.md,.log,.sql,.py,.js,.r,.do,.sps,.sav,.dta,.xml,.yaml,.yml,.ipynb"></label><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Mô tả vấn đề, dán ảnh Ctrl+V hoặc đính kèm file…"></textarea><button class="ps-support-send" type="submit">Gửi</button><button class="ps-support-ask-ai" type="button" title="Gửi tin nhắn cho quản trị viên và nhờ Panda AI phân tích chi tiết">✨ Hỏi AI</button></div><p class="ps-support-privacy">Chọn Hỏi AI: nội dung và dữ liệu mẫu được gửi tới dịch vụ AI. Ẩn thông tin nhạy cảm trước khi gửi. Tối đa 2 tệp, 1,25 MB/tệp.</p><p class="ps-support-ai-state" id="psSupportAIState" aria-live="polite" hidden><span class="ps-support-ai-state-label"></span><a class="ps-support-ai-setup-link" href="https://vercel.com/ngochailuong/~/ai-gateway?modal=add-credit-card" target="_blank" rel="noopener noreferrer" hidden>Kiểm tra kích hoạt AI Gateway</a></p><p class="ps-support-compose-error" role="alert" aria-live="assertive" hidden></p><p class="ps-support-busy" aria-live="polite" hidden></p></form></section>';
+root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><div class="ps-support-files" id="psSupportFiles" hidden></div><div class="ps-support-compose-line"><label class="ps-support-attach" title="Đính kèm ảnh hoặc file dữ liệu" aria-label="Đính kèm tệp">📎<input type="file" id="psSupportFileInput" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.tsv,.json,.txt,.xlsx,.xls,.xlsm,.ods,.doc,.docx,.pptx,.md,.log,.sql,.py,.js,.r,.do,.sps,.sav,.dta,.xml,.yaml,.yml,.ipynb"></label><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Mô tả vấn đề, dán ảnh Ctrl+V hoặc đính kèm file…"></textarea><button class="ps-support-send" type="submit">Gửi</button><button class="ps-support-ask-ai" type="button" title="Gửi tin nhắn cho quản trị viên và nhờ Panda AI phân tích chi tiết">✨ Hỏi AI</button></div><p class="ps-support-privacy">Chọn Hỏi AI: nội dung và dữ liệu mẫu được gửi tới dịch vụ AI. Ẩn thông tin nhạy cảm trước khi gửi. Tối đa 2 tệp, 1,25 MB/tệp.</p><p class="ps-support-ai-state" id="psSupportAIState" aria-live="polite" hidden><span class="ps-support-ai-state-label"></span><a class="ps-support-ai-setup-link" href="https://vercel.com/ngochailuong/auto-fill-form/settings/environment-variables" target="_blank" rel="noopener noreferrer" hidden>Thiết lập Gemini / Groq API key</a></p><p class="ps-support-compose-error" role="alert" aria-live="assertive" hidden></p><p class="ps-support-busy" aria-live="polite" hidden></p></form></section>';
 document.body.append(root);
 const $=sel=>root.querySelector(sel), launch=$('.ps-support-launch'),panel=$('.ps-support-panel'),faq=$('#psSupportFaq'),chat=$('#psSupportChat'),compose=$('#psSupportCompose'),textarea=$('textarea');
-let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,aiReady=false,sending=false;
+let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,aiReady=false,sending=false,aiProvider='Google Gemini',aiSupportsImages=true;
 let pendingFiles=[];
 let refreshQueued=false;
 const tabId=(()=>{try{return crypto.randomUUID()}catch{return 'tab-'+Math.random().toString(36).slice(2).padEnd(18,'0')}})();
@@ -52,20 +52,21 @@ function renderStatus(){
  if(admin){root.querySelector('[data-support-tab="chat"]').textContent='Hộp thư quản trị'+(unread?' ('+unread+')':'');}
  $('.ps-support-ask-ai').hidden=false;
  $('.ps-support-ask-ai').textContent=admin?'✨ Gửi & AI':'✨ Hỏi AI';
- // AI cannot be used until Vercel AI Gateway is activated. Keep this button
- // clickable so the person sees a clear explanation instead of a silent grey CTA.
+ // When direct API key is missing, keep this button clickable to explain setup.
+ // Never silently disable Hỏi AI without explaining why.
  $('.ps-support-ask-ai').disabled=sending;
  $('.ps-support-ask-ai').classList.toggle('ps-support-ask-ai-offline',!aiReady);
  $('.ps-support-ask-ai').title=aiReady?'Gửi tin và nhận hướng dẫn từ Panda AI':'Xem vì sao Panda AI chưa sẵn sàng';
  const availability=$('#psSupportAIState');
  availability.hidden=aiReady;
  $('.ps-support-ai-state-label').textContent=admin?
-  'Panda AI chưa hoạt động. Tài khoản Vercel phải kích hoạt AI Gateway trước khi dùng.':
-  'Panda AI chưa hoạt động. Bạn vẫn có thể gửi ảnh/file và nhắn quản trị viên.';
+  'Panda AI chưa có API key. Quản trị viên hãy thêm GEMINI_API_KEY hoặc GROQ_API_KEY vào Vercel Environment Variables.':
+  'Panda AI chưa được cấu hình API key. Bạn vẫn có thể gửi ảnh/file và nhắn quản trị viên.';
  $('.ps-support-ai-setup-link').hidden=!(admin&&!aiReady);
  $('.ps-support-privacy').textContent=admin?
     'Gửi: trả lời người dùng. Gửi & AI: chỉ phân tích tin/file do chính bạn gửi, không tự chuyển dữ liệu người dùng cho AI. Ẩn thông tin nhạy cảm.':
     'Gửi: nhắn quản trị viên. Hỏi AI: phân tích tin và ảnh/file bạn đã gửi gần đây (2 giờ), kể cả khi ô nhập trống. Ẩn dữ liệu nhạy cảm; tối đa 2 tệp, 1,25 MB/tệp.';
+  if(aiReady&&!aiSupportsImages) $('.ps-support-privacy').textContent='Panda AI đang dùng '+aiProvider+' chỉ hỗ trợ văn bản. Ảnh/PDF không được đọc trực tiếp; hãy mô tả lỗi hoặc gửi CSV.';
 }
 function faqList(){
  faq.replaceChildren();
@@ -172,7 +173,7 @@ async function refreshChat(){
 }
 async function refreshStatus(){
  try{
-  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;aiReady=!!data.aiAvailable;verified=true;renderStatus();
+  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;aiReady=!!data.aiAvailable;aiProvider=data.aiProvider||'AI';aiSupportsImages=data.aiSupportsImages!==false;verified=true;renderStatus();
  }catch(e){online=false;verified=false;aiReady=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
 }
 async function pulse(){
@@ -257,7 +258,7 @@ async function sendWithMode(askAI){
  if(admin&&!activeConversation){showError(new Error('Hãy chọn cuộc trò chuyện cần hỗ trợ.'));return}
  if(askAI&&!aiReady){
   showError(new Error(admin?
-    'Panda AI chưa được kích hoạt: nhóm Vercel ngochailuong cần xác minh phương thức thanh toán tại AI Gateway (kể cả hạn mức miễn phí). Hãy bấm liên kết Kiểm tra kích hoạt AI Gateway phía trên.':
+    'Panda AI chưa có API key. Hãy tạo key từ Google AI Studio hoặc Groq, thêm GEMINI_API_KEY hoặc GROQ_API_KEY vào Vercel Environment Variables, rồi deploy lại. Không cần AI Gateway.':
     'Panda AI hiện chưa được quản trị viên kích hoạt. Bạn có thể bấm Gửi để nhắn ảnh/file cho quản trị viên, hoặc xem Câu hỏi phổ biến để tự kiểm tra lỗi.'));
   return;
  }

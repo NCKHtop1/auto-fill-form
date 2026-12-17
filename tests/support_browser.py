@@ -36,7 +36,7 @@ def page_for(browser,role,width,ai_available=True,ai_denied=False):
         action=data.get("action") or params.get("action",["status"])[0]
         result={"ok":True}
         if action=="status":
-            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":ai_available})
+            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":ai_available,"aiProvider":"Google Gemini","aiModel":"gemini-3.5-flash-lite","aiSupportsImages":True})
         elif action=="presence":
             if role!="admin":
                 route.fulfill(status=403,content_type="application/json",body='{"ok":false,"error":"Forbidden"}')
@@ -63,8 +63,8 @@ def page_for(browser,role,width,ai_available=True,ai_denied=False):
             state["ai_calls"]+=1
             if ai_denied:
                 route.fulfill(status=503,content_type="application/json",
-                  body=json.dumps({"ok":False,"code":"AI_CUSTOMER_VERIFICATION_REQUIRED",
-                    "error":"Vercel AI Gateway yêu cầu xác minh phương thức thanh toán để dùng tín dụng miễn phí."},ensure_ascii=False))
+                  body=json.dumps({"ok":False,"code":"AI_PROVIDER_GEMINI_403_PERMISSION_DENIED",
+                    "error":"Google Gemini API từ chối xác thực hoặc quyền sử dụng. Kiểm tra GEMINI_API_KEY."},ensure_ascii=False))
                 return
             msg=next_message("ai","**1. Mình hiểu vấn đề:** lỗi nhập Excel.\n**2. Nguyên nhân có thể:** sai tên cột.\n**3. Bạn hãy kiểm tra:** so tên cột với câu hỏi, sửa ánh xạ rồi thử lại.")
             rows.append(msg)
@@ -166,7 +166,7 @@ try:
         admin.locator(".ps-support-ask-ai").click()
         admin.wait_for_function("document.querySelectorAll('#psSupportChat .ps-support-ai-bubble').length >= 3",timeout=12000)
         assert state["ai_calls"]==before_ai+2
-        # Production-like case: the Gateway is NOT activated. AI button must
+        # Production-like case: no direct provider API key is configured. AI button must
         # NOT be disabled or silently ignore a click, and no AI call is sent.
         offline_context,offline,offline_errors=page_for(browser,"user",390,ai_available=False)
         offline.locator(".ps-support-launch").click()
@@ -176,7 +176,7 @@ try:
         assert offline.locator("#psSupportAIState").is_visible()
         offline_ai_before=state["ai_calls"]
         offline.locator(".ps-support-ask-ai").click()
-        offline.get_by_text("Panda AI hiện chưa được quản trị viên kích hoạt",exact=False).wait_for(state="visible",timeout=12000)
+        offline.get_by_text("Panda AI chưa được cấu hình API key",exact=False).wait_for(state="visible",timeout=12000)
         assert state["ai_calls"]==offline_ai_before
         # Uploading a data file and regular chat must STILL work without AI.
         file_before=len(state["uploads"])
@@ -197,13 +197,13 @@ try:
         assert admin_off.locator(".ps-support-ask-ai").is_enabled()
         assert admin_off.locator(".ps-support-ai-setup-link").is_visible()
         admin_off.locator(".ps-support-ask-ai").click()
-        admin_off.get_by_text("nhóm Vercel ngochailuong cần xác minh phương thức thanh toán",exact=False).wait_for(state="visible",timeout=12000)
+        admin_off.locator(".ps-support-compose-error").get_by_text("Panda AI chưa có API key",exact=False).wait_for(state="visible",timeout=12000)
         assert state["ai_calls"]==offline_ai_before
         assert not offline_errors,offline_errors
         assert not admin_off_errors,admin_off_errors
         admin_off_context.close()
         offline_context.close()
-        # If the OIDC token is present but the real Gateway rejects billing
+        # If the API key is configured but the provider rejects permission
         # with 403, show the backend's explanation without swallowing the error.
         denied_context,denied,denied_errors=page_for(browser,"user",390,ai_available=True,ai_denied=True)
         denied.locator(".ps-support-launch").click()
@@ -211,7 +211,7 @@ try:
         denied.locator(".ps-support-compose textarea").fill("Tại sao nhập Excel không được?")
         calls_before=state["ai_calls"]
         denied.locator(".ps-support-ask-ai").click()
-        denied.get_by_text("AI Gateway yêu cầu xác minh phương thức thanh toán",exact=False).wait_for(state="visible",timeout=12000)
+        denied.get_by_text("Google Gemini API từ chối xác thực",exact=False).wait_for(state="visible",timeout=12000)
         assert state["ai_calls"]==calls_before+1
         assert denied.locator(".ps-support-ask-ai").is_enabled()
         assert denied.locator(".ps-support-send").is_enabled()
