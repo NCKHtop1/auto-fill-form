@@ -68,7 +68,7 @@ test('Support v4 migrates legacy messages and isolates private uploads/AI replie
   const updated=await support.myHistory(user);
   assert.equal(updated.messages.length,2);
   assert.equal(updated.messages.filter(x=>x.sender_role==='ai').length,1);
-  await assert.rejects(()=>support.existingAIReply(stranger,aiMessage.id).then(x=>x||Promise.reject(new Error('blocked'))));
+  assert.equal(await support.existingAIReply(stranger,aiMessage.id),null);
   const adminResponse=await support.send(admin,{conversationId:message.conversationId,message:'Mình đã nhận được ảnh.'});
   assert.equal(adminResponse.message.sender_role,'admin');
   const after=await support.myHistory(user);
