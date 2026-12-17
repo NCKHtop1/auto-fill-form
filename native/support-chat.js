@@ -14,10 +14,11 @@ const FAQ=[
 ['Chat với quản trị viên có phải AI trả lời không?','Không. Phần Câu hỏi phổ biến hiển thị lời giải thích có sẵn để bạn tự tra cứu ngay. Phần Chat trực tiếp chuyển tin nhắn đến quản trị viên PandaStudy. Khi biểu tượng xanh sáng nghĩa là phiên quản trị viên đang hoạt động trên website; khi offline bạn vẫn có thể gửi tin và nhận trả lời sau.']
 ];
 const root=document.createElement('div');root.id='ps-support-root';root.hidden=true;
-root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Nhập tin nhắn cho quản trị viên…" required></textarea><button class="ps-support-send" type="submit">Gửi</button></form></section>';
+root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><div class="ps-support-files" id="psSupportFiles" hidden></div><div class="ps-support-compose-line"><label class="ps-support-attach" title="Đính kèm ảnh hoặc file dữ liệu" aria-label="Đính kèm tệp">📎<input type="file" id="psSupportFileInput" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.tsv,.json,.txt,.xlsx,.xls,.xlsm,.ods,.doc,.docx,.pptx,.md,.log,.sql,.py,.js,.r,.do,.sps,.sav,.dta,.xml,.yaml,.yml,.ipynb"></label><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Mô tả vấn đề, dán ảnh Ctrl+V hoặc đính kèm file…"></textarea><button class="ps-support-send" type="submit">Gửi</button><button class="ps-support-ask-ai" type="button" title="Gửi tin nhắn cho quản trị viên và nhờ Panda AI phân tích chi tiết">✨ Hỏi AI</button></div><p class="ps-support-privacy">Chọn Hỏi AI: nội dung và dữ liệu mẫu được gửi tới dịch vụ AI. Ẩn thông tin nhạy cảm trước khi gửi. Tối đa 2 tệp, 1,25 MB/tệp.</p><p class="ps-support-busy" aria-live="polite" hidden></p></form></section>';
 document.body.append(root);
 const $=sel=>root.querySelector(sel), launch=$('.ps-support-launch'),panel=$('.ps-support-panel'),faq=$('#psSupportFaq'),chat=$('#psSupportChat'),compose=$('#psSupportCompose'),textarea=$('textarea');
-let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0;
+let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,aiReady=false,sending=false;
+let pendingFiles=[];
 const tabId=(()=>{try{return crypto.randomUUID()}catch{return 'tab-'+Math.random().toString(36).slice(2).padEnd(18,'0')}})();
 function el(name,cls,text){const item=document.createElement(name);if(cls)item.className=cls;if(text!==undefined)item.textContent=text;return item}
 function errorText(error){return error&&error.message?error.message:'Không kết nối được. Vui lòng thử lại.'}
@@ -37,6 +38,9 @@ function renderStatus(){
  $('.ps-support-head-status').textContent=online?'● Quản trị viên đang trực tuyến':'Quản trị viên đang offline · Vẫn nhận tin nhắn';
  const badge=$('.ps-support-count');badge.hidden=unread<=0;badge.textContent=unread>99?'99+':String(unread);
  if(admin){root.querySelector('[data-support-tab="chat"]').textContent='Hộp thư quản trị'+(unread?' ('+unread+')':'');}
+ $('.ps-support-ask-ai').hidden=admin;
+ $('.ps-support-ask-ai').disabled=!aiReady||sending;
+ $('.ps-support-ask-ai').title=aiReady?'Gửi tin cho quản trị và nhờ AI phân tích':'AI chưa được cấu hình hoặc chưa sẵn sàng';
 }
 function faqList(){
  faq.replaceChildren();
@@ -114,8 +118,8 @@ async function refreshChat(){
 }
 async function refreshStatus(){
  try{
-  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;verified=true;renderStatus();
- }catch(e){online=false;verified=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
+  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;aiReady=!!data.aiAvailable;verified=true;renderStatus();
+ }catch(e){online=false;verified=false;aiReady=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
 }
 async function pulse(){
  if(!admin||document.visibilityState==='hidden')return;
