@@ -17,11 +17,10 @@ const SYSTEM=[
 "Nếu người dùng nói không làm được nhưng thiếu thông tin, đưa checklist đầu tiên và hỏi lỗi cụ thể. Bạn không phải quản trị viên thật.",
 "Nếu cần kiểm tra giao dịch hoặc sửa quyền tài khoản, khuyên nhắn quản trị viên trong chat này."
 ].join('\n');
-function getAuth(req){
- const header=req.headers&&req.headers['x-vercel-oidc-token'];
- const token=process.env.AI_GATEWAY_API_KEY ||
-   (typeof header==='string'?header:'') ||
-   process.env.VERCEL_OIDC_TOKEN;
+function getAuth(_req){
+ // AI Gateway uses the deployment's own OIDC token. Never trust an inbound
+ // client-supplied header as a gateway credential.
+ const token=process.env.AI_GATEWAY_API_KEY||process.env.VERCEL_OIDC_TOKEN;
  return typeof token==='string'&&token.length>20?token:null;
 }
 function ready(req){return !!getAuth(req);}
@@ -51,7 +50,8 @@ function contentParts(context){
  return parts;
 }
 function httpError(status){
- if(status===401||status===403)return 'AI chưa được Vercel cấp quyền. Quản trị viên hãy kiểm tra OIDC/AI Gateway.';
+ if(status===401)return 'AI Gateway chưa nhận đúng thông tin đăng nhập máy chủ. Quản trị viên hãy kiểm tra Vercel OIDC.';
+ if(status===403)return 'AI Gateway từ chối quyền truy cập (403). Quản trị viên cần kiểm tra xác minh phương thức thanh toán và quyền AI Gateway của dự án PandaStudy.';
  if(status===402)return 'AI Gateway chưa đủ hạn mức hoặc tín dụng. Bạn vẫn có thể nhắn quản trị viên.';
  if(status===429)return 'AI đang quá tải hoặc đã đạt hạn mức, vui lòng thử lại sau.';
  if(status===400)return 'AI chưa đọc được một trong các tệp; hãy thử ảnh màn hình hoặc CSV nhỏ hơn.';
@@ -74,8 +74,23 @@ async function diagnose(req,context) {
   e.status=503;e.code=err?.name==='TimeoutError'?'AI_TIMEOUT':'AI_UNAVAILABLE';throw e;
  }
  if(!response.ok){
-  const e=new Error(httpError(response.status));e.status=response.status===429?429:503;
-  e.code='AI_UPSTREAM_'+response.status;throw e;
+  // 403 customer_verification_required means the team needs a valid payment
+  // method even for free AI Gateway credits. Expose the actionable reason;
+  // never log request headers, provider payloads or user attachments.
+  let reason='';
+  try{
+    const payload=await response.json();
+    const detail=payload?.error||payload;
+    const value=String(detail?.code||detail?.type||'');
+    if(/^[a-z0-9_-]{1,90}$/i.test(value))reason=value;
+  }catch{}
+  const verify=response.status===403&&reason==='customer_verification_required';
+  const message=verify?
+    'Panda AI chưa thể trả lời: Vercel AI Gateway yêu cầu xác minh phương thức thanh toán của nhóm quản trị. Hãy mở Vercel → AI Gateway → Credits/Billing để hoàn tất xác minh, sau đó thử lại.':
+    httpError(response.status);
+  const e=new Error(message);e.status=response.status===429?429:503;
+  e.code=verify?'AI_CUSTOMER_VERIFICATION_REQUIRED':'AI_UPSTREAM_'+response.status+(reason?'_'+reason:'');
+  throw e;
  }
  let result;
  try{result=await response.json();}catch{
