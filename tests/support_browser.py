@@ -129,7 +129,38 @@ try:
         user.locator(".ps-support-send").click()
         user.locator("#psSupportChat").get_by_text("Ảnh chụp lỗi",exact=False).wait_for(state="visible",timeout=12000)
         assert len(state["uploads"])==2
-        assert state["uploads"][1]["name"]=="anh-loi.png"
+        assert state["uploads"][1]["name"].startswith("anh-dan-")
+        assert state["uploads"][1]["name"].endswith(".png")
+        # User previously uploaded a screenshot and their input is now empty:
+        # Hỏi AI should analyze the previous message instead of silently ignoring the click.
+        before_ai=state["ai_calls"]
+        before_rows=len([r for r in rows if r["sender_role"]=="user"])
+        user.locator(".ps-support-compose textarea").fill("")
+        user.locator(".ps-support-ask-ai").click()
+        user.wait_for_function("window.performance.now()>0")  # Let the mocked request settle.
+        user.locator(".ps-support-ai-bubble").nth(1).wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==before_ai+1
+        assert len([r for r in rows if r["sender_role"]=="user"])==before_rows
+        # A long pasted filename must retain its extension and never widen the widget.
+        payload=b"\\x89PNG\\r\\n\\x1a\\n"+b"A"*48
+        user.locator("#psSupportFileInput").set_input_files({
+          "name":"A"*240+".png","mimeType":"image/png","buffer":payload
+        })
+        assert user.locator(".ps-support-file-chip").count()==1
+        assert len(user.locator(".ps-support-file-chip").inner_text())<110
+        assert user.locator(".ps-support-panel").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+        user.locator(".ps-support-compose textarea").fill("File ảnh này có lỗi gì?")
+        user.locator(".ps-support-send").click()
+        user.locator("#psSupportChat").get_by_text("File ảnh này có lỗi gì?",exact=False).wait_for(state="visible",timeout=12000)
+        assert state["uploads"][-1]["name"].endswith(".png")
+        assert len(state["uploads"][-1]["name"])<140
+        assert user.locator(".ps-support-panel").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
+        # Admins can request AI on a message THEY wrote without forwarding user files.
+        assert admin.locator(".ps-support-ask-ai").is_visible()
+        admin.locator(".ps-support-compose textarea").fill("Các bước xử lý lỗi vừa rồi?")
+        admin.locator(".ps-support-ask-ai").click()
+        admin.locator(".ps-support-ai-bubble").first.wait_for(state="visible",timeout=12000)
+        assert state["ai_calls"]==before_ai+2
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")
