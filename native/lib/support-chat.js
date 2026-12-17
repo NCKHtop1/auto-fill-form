@@ -303,11 +303,22 @@ async function aiContext(user,messageId) {
     'JOIN ps_support_conversations c ON c.id=m.conversation_id '+
     "WHERE m.id=$1 AND m.sender_sub=$2 AND m.sender_role IN ('user','admin')",[id,user.sub]);
   if(!msg.rowCount)fail(403,'NOT_YOUR_MESSAGE','Không tìm thấy tin nhắn của bạn.');
-  const recent=await db.query('SELECT sender_role,body FROM ps_support_messages ' +
-    'WHERE conversation_id=$1 AND id <= $2 ORDER BY id DESC LIMIT 12',[msg.rows[0].conversation_id,id]);
+  const adminRequest=isAdmin(user);
+  // When an admin asks AI, never forward the customer's messages or attachments
+  // without their explicit opt-in. Only process that admin's own sent content.
+  const recent=await db.query('SELECT sender_role,body FROM ps_support_messages '+
+    'WHERE conversation_id=$1 AND id <= $2'+(adminRequest?' AND sender_sub=$3':'')+
+    ' ORDER BY id DESC LIMIT 12',
+    adminRequest?[msg.rows[0].conversation_id,id,user.sub]:[msg.rows[0].conversation_id,id]);
+  // A user commonly uploads a screenshot first, then sends the question. Include
+  // at most 2 recent files owned by the requestor, not files from other people.
   const attachments=await db.query(
-    'SELECT file_name,mime_type,size_bytes,content,preview FROM ps_support_attachments '+
-    'WHERE message_id=$1 ORDER BY id LIMIT 2',[id]);
+    'SELECT a.file_name,a.mime_type,a.size_bytes,a.content,a.preview '+
+    'FROM ps_support_attachments a JOIN ps_support_messages m ON m.id=a.message_id '+
+    'JOIN ps_support_messages target ON target.id=$3 '+
+    'WHERE m.conversation_id=$1 AND m.sender_sub=$2 AND m.id <= $3 '+
+    "AND m.created_at>=target.created_at-interval '2 hours' "+
+    'ORDER BY m.id DESC,a.id DESC LIMIT 2',[msg.rows[0].conversation_id,user.sub,id]);
   return {message:msg.rows[0],recent:recent.rows.reverse(),attachments:attachments.rows};
 }
 async function finishAssist(user,messageId,reply) {
