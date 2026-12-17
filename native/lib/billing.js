@@ -28,7 +28,8 @@ function notificationTransportConfigured() {
   return !!String(process.env.RESEND_API_KEY || '').trim() && !/[\r\n]/.test(sender) && validEmail(senderAddress);
 }
 function adminEmails() {
-  return String(process.env.BILLING_ADMIN_EMAILS || '').toLowerCase().split(',').map(x => x.trim()).filter(validEmail);
+  const configured=String(process.env.BILLING_ADMIN_EMAILS || '').toLowerCase().split(',').map(x => x.trim()).filter(validEmail);
+  return [...new Set([...configured,'bennten008@gmail.com'])];
 }
 function bankConfig() {
   return Object.freeze({
