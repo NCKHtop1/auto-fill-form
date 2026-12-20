@@ -47,3 +47,50 @@
 
 .ps-market .ps-resource-demo-link{display:inline-block;margin-top:10px;padding:10px 15px;border-radius:10px;background:#286e48;color:#fff;font-weight:750;font-size:.8rem;text-decoration:none}
 .ps-market .ps-resource-demo-link:hover{background:#195838;text-decoration:none}
+
+
+/* Spotlight the Data marketplace without obscuring the navigation label. */
+#mainNav a[href="#data"]{
+ position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;
+ flex-shrink:0;white-space:nowrap;padding:8px 12px;border-radius:999px;
+ color:#145c36;background:linear-gradient(125deg,#f5fff3,#e8fbe8);
+ border:1.5px solid #67b67d;
+ box-shadow:0 0 0 2px rgba(81,175,111,.12),0 0 13px rgba(47,166,92,.3);
+ font-weight:850;letter-spacing:.005em;animation:ps-data-glow 3s ease-in-out infinite;
+}
+#mainNav a[href="#data"]::before{
+ content:"";position:absolute;inset:-4px;border:2px solid rgba(89,199,118,.4);
+ border-radius:inherit;filter:blur(4px);z-index:-1;pointer-events:none;
+}
+#mainNav a[href="#data"]:hover,
+#mainNav a[href="#data"][aria-current="page"]{
+ background:linear-gradient(120deg,#ddf8dc,#fff);color:#105831;border-color:#259857;
+}
+#mainNav a[href="#data"]:focus-visible{outline:3px solid #236e42;outline-offset:4px}
+@keyframes ps-data-glow{
+ 0%,100%{box-shadow:0 0 0 2px rgba(67,166,97,.1),0 0 10px rgba(63,168,97,.25)}
+ 50%{box-shadow:0 0 0 3px rgba(72,184,106,.25),0 0 23px rgba(37,161,85,.52)}
+}
+#data .ps-market-hero{
+ position:relative;border-color:#a4d3a9;
+ box-shadow:0 0 0 2px rgba(100,186,116,.09),0 0 29px rgba(59,168,95,.18),0 16px 35px #2145290b;
+}
+#data .ps-market-hero::after{
+ content:"";position:absolute;inset:-2px;border-radius:inherit;
+ border:1.5px solid rgba(83,185,110,.38);pointer-events:none;
+}
+#data .ps-resource-card{
+ transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease;
+}
+#data .ps-resource-card:hover{
+ border-color:#9bceb1;transform:translateY(-2px);
+ box-shadow:0 10px 27px rgba(26,119,67,.12);
+}
+#data .ps-resource-price{font-size:1.17rem}
+#data .ps-resource-price::before{content:"Giá bộ dữ liệu: ";font-size:.75rem;font-weight:650;color:#5d7963}
+#data .ps-resource-card .ps-resource-meta{line-height:1.5}
+@media(prefers-reduced-motion:reduce){
+ #mainNav a[href="#data"]{animation:none}
+ #data .ps-resource-card{transition:none}
+ #data .ps-resource-card:hover{transform:none}
+}

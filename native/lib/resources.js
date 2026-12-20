@@ -1,6 +1,7 @@
 'use strict';
 const db=require('./billing-db');
 const support=require('./support-chat');
+const curated=require('./curated-datasets');
 const CHUNK_BYTES=600*1024,MAX_BYTES=12*1024*1024;
 let initialized=null;
 class ResourceError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code}}
@@ -32,12 +33,37 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS ps_resources_owner_idx ON ps_resources(owner_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_resource_chunks (resource_id BIGINT NOT NULL REFERENCES ps_resources(id) ON DELETE CASCADE,chunk_index INTEGER NOT NULL CHECK(chunk_index BETWEEN 0 AND 20),content BYTEA NOT NULL,PRIMARY KEY(resource_id,chunk_index))",
  "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','fulfilled','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
- "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)"
+ "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)",
+ "CREATE TABLE IF NOT EXISTS ps_curated_catalog (dataset_key VARCHAR(90) PRIMARY KEY,resource_id BIGINT NOT NULL UNIQUE REFERENCES ps_resources(id) ON DELETE RESTRICT,created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
 ];
+async function seedCuratedCatalogue(client){
+ // A transaction advisory lock in ensureSchema serializes concurrent cold starts.
+ // Seed only original synthetic education datasets; never replace moderated files.
+ const entries=curated.catalogue();
+ const known=await client.query('SELECT dataset_key FROM ps_curated_catalog WHERE dataset_key=ANY($1::varchar[])',[entries.map(e=>e.key)]);
+ const seeded=new Set(known.rows.map(x=>x.dataset_key));
+ for(const product of entries){
+  if(seeded.has(product.key))continue;
+  const binary=Buffer.from(product.csv,'utf8');
+  if(binary.length<1||binary.length>MAX_BYTES)throw new Error('Invalid bundled synthetic dataset size.');
+  const created=await client.query(
+   "INSERT INTO ps_resources(kind,owner_sub,owner_email,title,summary,subject,methodology,sample_size,material_kind,rights_statement,price_vnd,file_name,file_ext,expected_bytes,uploaded_bytes,expected_chunks,chunk_count,status,review_note,reviewed_at) VALUES('dataset',$1,$2,$3,$4,$5,$6,$7,'synthetic',$8,$9,$10,'csv',$11,$11,1,1,'published',$12,now()) RETURNING id",
+   ['system:pandastudy-curated','catalog@pandastudy.info.vn',product.title,product.summary,
+    product.subject,product.methodology,product.sampleSize,product.rightsStatement,
+    product.priceVnd,product.fileName,binary.length,
+    'PandaStudy tạo nội dung mô phỏng phục vụ thực hành. Không phải phản hồi người tham gia thật.']
+  );
+  const id=created.rows[0].id;
+  await client.query('INSERT INTO ps_resource_chunks(resource_id,chunk_index,content) VALUES($1,0,$2)',[id,binary]);
+  await client.query('INSERT INTO ps_curated_catalog(dataset_key,resource_id) VALUES($1,$2)',[product.key,id]);
+ }
+}
+
 async function ensureSchema(){
  if(!initialized)initialized=db.transaction(async client=>{
   await client.query('SELECT pg_advisory_xact_lock(426142,20261220)');
   for(const statement of schema)await client.query(statement);
+  await seedCuratedCatalogue(client);
  }).catch(e=>{initialized=null;throw e});
  await initialized;
 }

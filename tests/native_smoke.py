@@ -691,12 +691,16 @@ try:
         page.locator("#how").wait_for(state="visible", timeout=5000)
         assert page.locator("#app").is_hidden()
         assert page.locator("#faq").is_hidden()
-        page.locator('#mainNav a[href="#faq"]').click()
-        page.locator("#faq").wait_for(state="visible", timeout=5000)
-        assert page.locator("#how").is_hidden()
+        assert page.locator('#mainNav a[href="#faq"]').count()==0
         page.locator('#mainNav a[href="#about"]').click()
         page.locator("#about").wait_for(state="visible", timeout=5000)
-        assert page.locator("#faq").is_hidden()
+        page.locator("#faq").wait_for(state="visible", timeout=5000)
+        assert page.locator("#how").is_hidden()
+        assert page.locator("#faq").locator("details").count()>=7
+        page.evaluate("() => location.hash='faq'")
+        page.wait_for_function("document.body.dataset.pandaPage==='about'")
+        assert page.locator("#faq").is_visible()
+        assert page.locator('#mainNav a[href="#about"]').get_attribute('aria-current')=='page'
         page.locator('#mainNav a[href="#app"]').click()
         page.locator("#app").wait_for(state="visible", timeout=5000)
         assert page.locator("#formSummary").is_visible()
