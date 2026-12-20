@@ -43,6 +43,8 @@
   addEventListener('hashchange',route);
   route();
  }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
+ // During deferred script execution readyState is interactive but other
+ // deferred scripts (resources.js) may not yet have registered their pages.
+ if(document.readyState!=='complete')document.addEventListener('DOMContentLoaded',init);
  else init();
 })();
