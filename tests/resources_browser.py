@@ -95,8 +95,11 @@ def setup(browser,role,width=430):
    response.update({"requestId":str(len(inquiries)),"message":"Đã gửi yêu cầu, chưa phát sinh thanh toán."})
   elif action=="inquiries":
    response["requests"]=inquiries if role=="admin" else []
+  elif action=="reportTransfer":
+   next(r for r in inquiries if r["id"]==obj["id"])["reported"]=True
   elif action=="myInquiries":
-   response["requests"]=[{"id":r["id"],"topic":r["topic"],"kind":r["kind"],"status":r["status"],"resourceId":r.get("resource_id"),"resourceTitle":r["topic"]} for r in inquiries if r["requester_email"]==email]
+   response.update({"email":email,"shopEmail":"shop@example.test","bank":{"bankName":"Test","accountName":"Shop","accountNumber":"12345678"}})
+   response["requests"]=[{"id":r["id"],"topic":r["topic"],"kind":r["kind"],"status":r["status"],"resourceId":r.get("resource_id"),"resourceTitle":r["topic"],"available":True,"reported":r.get("reported",False),"priceVnd":150000} for r in inquiries if r["requester_email"]==email]
   elif action=="inquiryStatus":
    for r in inquiries:
     if r["id"]==obj["id"]:r["status"]=obj["status"]
@@ -126,28 +129,31 @@ try:
   assert demo_resp.status==200
   assert len(demo_resp.text().splitlines())==121
   assert "DV1,DV2" in demo_resp.text()
-  user.get_by_role("button",name="Yêu cầu mua bộ dữ liệu").first.click()
-  assert user.locator("#psDataInquiryForm input[name=topic]").input_value()=="SPSS · Hành vi mua sắm trực tuyến (180 mẫu mô phỏng)"
-  user.locator("#psDataInquiryForm textarea[name=details]").fill("Xin báo giá và quyền sử dụng cho bài học.")
-  user.locator("#psDataInquiryForm input[name=confirmed]").check()
-  user.locator("#psDataInquiryForm button[type=submit]").click()
-  user.get_by_text("Đã gửi yêu cầu, chưa phát sinh thanh toán.",exact=False).wait_for(timeout=12000)
+  user.on("dialog",lambda dialog:dialog.accept())
+  user.get_by_role("button",name="Mua bộ dữ liệu").first.click()
+  user.get_by_text("PSDH000001",exact=True).wait_for(timeout=6000)
+  assert "shop@example.test" in user.locator(".ps-shop-mail").get_attribute("href")
+  user.get_by_role("button",name="Tôi đã chuyển khoản").click()
+  user.get_by_text("Chờ đối soát").wait_for(timeout=6000)
+  assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   assert len(inquiries)==1
   user.goto(base+"/#ebooks",wait_until="domcontentloaded")
   user.locator("#psEbookGrid .ps-resource-card").first.wait_for(timeout=12000)
-  form=user.locator("#psEbookUploadForm")
+  assert not user.locator("#psEbookUploadPanel").is_visible()
+  adminctx,ad,ae=setup(browser,"admin",1280)
+  ad.goto(base+"/#ebooks",wait_until="domcontentloaded")
+  form=ad.locator("#psEbookUploadForm")
+  form.locator("input[name=priceVnd]").fill("150000")
   form.locator("input[name=title]").fill("Sổ tay SPSS tự biên soạn")
   form.locator("textarea[name=summary]").fill("Tự học kiểm định và phân tích")
   form.locator("input[name=rightsStatement]").fill("Tài liệu do tác giả tự biên soạn")
   form.locator("input[name=file]").set_input_files({"name":"ebook.pdf","mimeType":"application/pdf","buffer":pdf})
   form.locator("input[name=rightsConfirmed]").check()
   form.locator("button[type=submit]").click()
-  user.get_by_text("Tài liệu đang chờ quản trị viên kiểm duyệt",exact=False).wait_for(timeout=18000)
+  ad.get_by_text("Tài liệu đang chờ quản trị viên kiểm duyệt",exact=False).wait_for(timeout=18000)
   assert len(uploads)==1
-  assert user.locator("#psMyEbooks").get_by_text("Chờ duyệt").count()>=1
-  assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
-  adminctx,ad,ae=setup(browser,"admin",1280)
-  ad.goto(base+"/#ebooks",wait_until="domcontentloaded")
+  ad.locator("#psMyEbooks").get_by_text("Chờ duyệt").wait_for()
+  assert ad.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   ad.locator("#psPendingResources").get_by_text("Sổ tay SPSS tự biên soạn",exact=False).wait_for(timeout=12000)
   assert ad.locator("#psLibraryAdmin").is_visible()
   ad.on("dialog",lambda dialog:dialog.accept())
@@ -155,6 +161,8 @@ try:
   ad.wait_for_function("document.querySelector('#psPendingResources').textContent.includes('Không có tài liệu')")
   user.reload(wait_until="domcontentloaded")
   user.locator("#psEbookGrid").get_by_text("Sổ tay SPSS tự biên soạn",exact=False).wait_for(timeout=12000)
+  user.get_by_role("button",name="Mua Ebook").click()
+  user.get_by_text("PSDH000002",exact=True).wait_for(timeout=6000)
   assert ad.locator("#psResourceInquiries").get_by_text("SPSS · Hành vi mua sắm trực tuyến",exact=False).count()>=1
   assert ad.locator("#psDatasetAdmin").count()==1
   ad.goto(base+"/#data",wait_until="domcontentloaded")
@@ -178,3 +186,4 @@ try:
   print("PASS resources UI: catalogue, purchase request, ebook upload, review, publish and mobile")
 finally:
  server.shutdown()
+

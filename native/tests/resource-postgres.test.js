@@ -41,17 +41,18 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   assert(curatedCsv.includes('gioitinh,tuoi,nhom,kenh'));
   assert.equal(curatedStaff.bytes,Buffer.byteLength(curatedCsv));
   const pdf=Buffer.from('%PDF-1.5\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n','ascii');
-  const submit=await api.beginUpload(ordinary,uploadForm('ebook',pdf));
+  await assert.rejects(()=>api.beginUpload(ordinary,uploadForm('ebook',pdf)),e=>e.status===403);
+  const submit=await api.beginUpload(staff,uploadForm('ebook',pdf,{priceVnd:0}));
   assert.equal(submit.totalChunks,1);
   assert.equal(submit.chunkBytes,600*1024);
   await assert.rejects(()=>api.beginUpload(ordinary,uploadForm('dataset',pdf)),e=>e.status===403);
   await assert.rejects(()=>api.uploadChunk(other,{id:submit.id,index:0,data:pdf.toString('base64')}),e=>e.status===404);
-  await api.uploadChunk(ordinary,{id:submit.id,index:0,data:pdf.toString('base64')});
-  await assert.rejects(()=>api.uploadChunk(ordinary,{id:submit.id,index:0,data:pdf.toString('base64')}),e=>e.status===409);
-  const done=await api.finishUpload(ordinary,{id:submit.id});
+  await api.uploadChunk(staff,{id:submit.id,index:0,data:pdf.toString('base64')});
+  await assert.rejects(()=>api.uploadChunk(staff,{id:submit.id,index:0,data:pdf.toString('base64')}),e=>e.status===409);
+  const done=await api.finishUpload(staff,{id:submit.id});
   assert.equal(done.resource.status,'pending');
-  assert.equal((await api.list(ordinary,{kind:'ebook'})).resources.length,0);
-  assert.equal((await api.list(ordinary,{kind:'ebook',mine:true})).resources[0].status,'pending');
+  assert.equal((await api.list(staff,{kind:'ebook'})).resources.length,0);
+  assert.equal((await api.list(staff,{kind:'ebook',mine:true})).resources[0].status,'pending');
   await assert.rejects(()=>api.downloadInfo(other,submit.id),e=>e.status===404);
   assert.equal((await api.list(staff,{review:true})).resources.filter(x=>x.kind==='ebook').length,1);
   await api.moderate(staff,{id:submit.id,status:'published'});
@@ -93,10 +94,25 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   assert.equal((await api.downloadInfo(ordinary,sale.id)).ext,'csv');
   assert.equal(Buffer.compare(await api.downloadChunk(ordinary,sale.id,0),data),0);
   await assert.rejects(()=>api.downloadInfo(other,sale.id),e=>e.status===403);
-  const untrusted=await api.beginUpload(ordinary,uploadForm('ebook',Buffer.from('fake'),{fileName:'wrong.pdf',sizeBytes:4}));
-  await api.uploadChunk(ordinary,{id:untrusted.id,index:0,data:Buffer.from('fake').toString('base64')});
-  await assert.rejects(()=>api.finishUpload(ordinary,{id:untrusted.id}),e=>e.status===415);
-  assert.equal((await api.list(ordinary,{kind:'ebook'})).resources.length,1);
+  const untrusted=await api.beginUpload(staff,uploadForm('ebook',Buffer.from('fake'),{fileName:'wrong.pdf',sizeBytes:4}));
+  await api.uploadChunk(staff,{id:untrusted.id,index:0,data:Buffer.from('fake').toString('base64')});
+  await assert.rejects(()=>api.finishUpload(staff,{id:untrusted.id}),e=>e.status===415);
+  assert.equal((await api.list(staff,{kind:'ebook'})).resources.length,1);
+  const paid=await api.beginUpload(staff,uploadForm('ebook',pdf));
+  await api.uploadChunk(staff,{id:paid.id,index:0,data:pdf.toString('base64')});
+  await api.finishUpload(staff,{id:paid.id});
+  await api.moderate(staff,{id:paid.id,status:'published'});
+  const purchase={kind:'buy',resourceId:paid.id,confirmed:true,priceVnd:0};
+  const book=await api.inquiry(ordinary,purchase);
+  assert.equal((await api.inquiry(ordinary,purchase)).requestId,book.requestId);
+  await assert.rejects(()=>api.reportTransfer(other,{id:book.requestId}),e=>e.status===404);
+  await api.reportTransfer(ordinary,{id:book.requestId});
+  const row=(await api.myInquiries(ordinary)).requests.find(x=>x.id===book.requestId);
+  assert.equal(row.priceVnd,120000);assert.equal(row.reported,true);
+  await assert.rejects(()=>api.downloadChunk(ordinary,paid.id,0),e=>e.status===403);
+  await api.updateInquiry(staff,{id:book.requestId,status:'fulfilled',confirmedFulfillment:true});
+  assert.deepEqual(await api.downloadChunk(ordinary,paid.id,0),pdf);
+  await assert.rejects(()=>api.downloadInfo(other,paid.id),e=>e.status===403);
   console.log('PASS: private uploads and moderation, download controls, licensed data enquiries');
  }finally{
   db.setTestAdapter(null);
@@ -107,3 +123,4 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   await owner.end().catch(()=>{});
  }
 });
+

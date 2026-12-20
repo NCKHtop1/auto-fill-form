@@ -94,3 +94,18 @@
  #data .ps-resource-card{transition:none}
  #data .ps-resource-card:hover{transform:none}
 }
+
+.ps-market [hidden]{display:none!important}
+.ps-orders .ps-resource-toolbar{margin:0 0 10px}
+.ps-shop-order{border-top:1px solid #deebdf;padding:14px 0;overflow-wrap:anywhere;scroll-margin-top:100px}
+.ps-shop-order summary{cursor:pointer;font-size:.9rem;font-weight:700;line-height:1.7}
+.ps-shop-order summary span{display:inline-block;margin-left:10px;background:#e6f5ed;color:#176445;border-radius:20px;padding:3px 10px;font-size:.76rem}
+.ps-shop-order h4{font-size:.94rem;margin:18px 0 8px;color:#1f5638}
+.ps-shop-field{background:#f4faf5;padding:9px 13px;border-radius:12px;margin:6px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:.85rem;max-width:620px}
+.ps-shop-field span{min-width:110px}
+.ps-shop-field strong{flex:1;letter-spacing:.04em}
+.ps-shop-field button{padding:6px 9px}
+.ps-shop-mail{display:inline-block;color:#15623c;font-weight:700;margin:8px 14px 8px 0;font-size:.85rem;text-underline-offset:4px}
+.ps-resource-review>div{overflow-wrap:anywhere;min-width:0}
+.ps-resource-review select{padding:9px;border:1px solid #bdd5c4;border-radius:9px;color:#205438;background:#fff}
+@media(max-width:540px){.ps-shop-field span{width:100%}.ps-orders{padding:15px}.ps-shop-order summary span{margin:5px 0;display:table}}

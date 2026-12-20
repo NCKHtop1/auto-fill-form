@@ -1,5 +1,6 @@
 'use strict';
 const db=require('./billing-db');
+const billing=require('./billing');
 const support=require('./support-chat');
 const curated=require('./curated-datasets');
 const CHUNK_BYTES=600*1024,MAX_BYTES=12*1024*1024;
@@ -33,6 +34,7 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS ps_resources_owner_idx ON ps_resources(owner_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_resource_chunks (resource_id BIGINT NOT NULL REFERENCES ps_resources(id) ON DELETE CASCADE,chunk_index INTEGER NOT NULL CHECK(chunk_index BETWEEN 0 AND 20),content BYTEA NOT NULL,PRIMARY KEY(resource_id,chunk_index))",
  "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','fulfilled','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+ "ALTER TABLE ps_resource_requests ADD COLUMN IF NOT EXISTS reported_at TIMESTAMPTZ",
  "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_curated_catalog (dataset_key VARCHAR(90) PRIMARY KEY,resource_id BIGINT NOT NULL UNIQUE REFERENCES ps_resources(id) ON DELETE RESTRICT,created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
 ];
@@ -93,7 +95,7 @@ async function list(user,{kind,mine,review}={}){
 async function beginUpload(user,data){
  const u=userIdentity(user),staff=admin(u),kind=data?.kind;
  if(!['dataset','ebook'].includes(kind))fail(400,'KIND','Loại không hợp lệ.');
- if(kind==='dataset'&&!staff)fail(403,'ADMIN_ONLY','Chỉ quản trị viên đăng dữ liệu bán.');
+ if(!staff)fail(403,'ADMIN_ONLY','Chỉ quản trị viên đăng tài liệu lên cửa hàng.');
  if(data.rightsConfirmed!==true)fail(400,'RIGHTS','Bạn cần xác nhận có quyền công bố tài liệu.');
  const title=string(data.title,160),summary=string(data.summary,1600),subject=string(data.subject,90);
  const method=string(data.methodology,220,false),rights=string(data.rightsStatement,400);
@@ -105,7 +107,9 @@ async function beginUpload(user,data){
  if(kind==='dataset'){
   sample=data.sampleSize==null||data.sampleSize===''?null:Number(data.sampleSize);
   if(sample!==null&&(!Number.isSafeInteger(sample)||sample<1||sample>1000000))fail(400,'SAMPLE','Cỡ mẫu không hợp lệ.');
-  price=Number(data.priceVnd);
+ }
+ {
+  price=Number(data.priceVnd??0);
   if(!Number.isSafeInteger(price)||price<0||price>50000000)fail(400,'PRICE','Giá không hợp lệ.');
  }
  const material=kind==='ebook'?'educational':data.materialKind;
@@ -169,9 +173,9 @@ async function getOwnedOrPublic(user,id){
  const x=await db.query('SELECT * FROM ps_resources WHERE id=$1',[ident(id)]);
  const r=x.rows[0];if(!r||r.status!=='published'&&r.owner_sub!==u.sub&&!admin(u))fail(404,'NOT_FOUND','Tài liệu chưa công bố hoặc bạn không có quyền.');
  if(r.status==='uploading')fail(409,'UPLOAD_STATE','Tệp chưa hoàn tất.');
- if(r.kind==='dataset'&&r.price_vnd>0&&r.owner_sub!==u.sub&&!admin(u)){
+ if(r.price_vnd>0&&r.owner_sub!==u.sub&&!admin(u)){
   const approval=await db.query("SELECT 1 FROM ps_resource_requests WHERE resource_id=$1 AND requester_sub=$2 AND kind='buy' AND status='fulfilled' LIMIT 1",[r.id,u.sub]);
-  if(!approval.rowCount)fail(403,'ORDER_REQUIRED','Dữ liệu có phí chỉ tải được sau khi quản trị viên xác nhận đã giao hàng.');
+  if(!approval.rowCount)fail(403,'ORDER_REQUIRED','Tài liệu có phí chỉ tải được sau khi quản trị viên xác nhận đã giao hàng.');
  }
  return r;
 }
@@ -189,27 +193,46 @@ async function downloadChunk(user,id,index){
 async function inquiry(user,data){
  const u=userIdentity(user),kind=data.kind==='buy'?'buy':'custom';
  if(data.confirmed!==true)fail(400,'CONSENT','Đây chỉ là yêu cầu tư vấn, cần xác nhận trước khi gửi.');
- const topic=string(data.topic,180),details=string(data.details,2500),resourceId=kind==='buy'?ident(data.resourceId):null;
+ const resourceId=kind==='buy'?ident(data.resourceId):null;
+ let topic,details;
+ if(!resourceId){topic=string(data.topic,180);details=string(data.details,2500)}
  await ensureSchema();
  return db.transaction(async client=>{
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['ps-shop:'+u.sub]);
+  if(resourceId){
+   const product=(await client.query("SELECT title,price_vnd FROM ps_resources WHERE id=$1 AND status='published' AND price_vnd>0 FOR SHARE",[resourceId])).rows[0];
+   if(!product)fail(404,'NOT_FOUND','Sản phẩm không có sẵn.');
+   const existing=await client.query("SELECT id FROM ps_resource_requests WHERE requester_sub=$1 AND resource_id=$2 AND kind='buy' AND status<>'closed' ORDER BY id DESC LIMIT 1",[u.sub,resourceId]);
+   if(existing.rowCount)return {requestId:String(existing.rows[0].id)};
+   topic=product.title;
+   details='Mua tài liệu · '+product.price_vnd+' VND';
+  }
   const rate=await client.query("SELECT count(*)::integer AS n FROM ps_resource_requests WHERE requester_sub=$1 AND created_at>now()-interval '1 day'",[u.sub]);
   if(rate.rows[0].n>=5)fail(429,'RATE_LIMIT','Bạn đã gửi quá nhiều yêu cầu hôm nay.');
-  if(resourceId){const r=await client.query("SELECT 1 FROM ps_resources WHERE id=$1 AND kind='dataset' AND status='published'",[resourceId]);if(!r.rowCount)fail(404,'NOT_FOUND','Sản phẩm không có sẵn.');}
   const r=await client.query('INSERT INTO ps_resource_requests(requester_sub,requester_email,resource_id,kind,topic,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[u.sub,u.email,resourceId,kind,topic,details]);
+  if(resourceId)return {requestId:String(r.rows[0].id)};
   return {requestId:String(r.rows[0].id),message:'Đã gửi yêu cầu, chưa phát sinh thanh toán. Quản trị viên sẽ liên hệ qua email Google.'};
  });
 }
 async function listInquiries(user){
  requireAdmin(user);await ensureSchema();
- const r=await db.query('SELECT id,requester_email,resource_id,kind,topic,details,status,created_at FROM ps_resource_requests ORDER BY created_at DESC LIMIT 80');
+ const r=await db.query('SELECT q.id,q.requester_email,q.resource_id,q.kind,q.topic,q.details,q.status,q.created_at,q.reported_at,r.title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id ORDER BY (q.status IN (\'new\',\'contacted\')) DESC,q.created_at DESC LIMIT 80');
  return {requests:r.rows.map(x=>({...x,id:String(x.id),resource_id:x.resource_id==null?null:String(x.resource_id)}))};
 }
 async function myInquiries(user){
  const u=userIdentity(user);await ensureSchema();
- const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC LIMIT 50",[u.sub]);
- return {requests:r.rows.map(x=>({id:String(x.id),kind:x.kind,topic:x.topic,status:x.status,
+ const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,q.reported_at,r.status AS availability,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC",[u.sub]);
+ const ready=billing.purchasesEnabled()&&!billing.getConfigStatus().missing.length;
+ return {email:u.email,bank:ready?billing.BANK:null,shopEmail:process.env.PANDA_SHOP_EMAIL||'trangnguyen11850.marketing@gmail.com',
+  requests:r.rows.map(x=>({id:String(x.id),reported:!!x.reported_at,available:x.availability==='published',kind:x.kind,topic:x.topic,status:x.status,
    createdAt:x.created_at,resourceId:x.resource_id==null?null:String(x.resource_id),
    resourceTitle:x.resource_title,priceVnd:x.price_vnd}))};
+}
+async function reportTransfer(user,data){
+ const u=userIdentity(user);await ensureSchema();
+ const result=await db.query("UPDATE ps_resource_requests SET reported_at=COALESCE(reported_at,now()) WHERE id=$1 AND requester_sub=$2 AND kind='buy' AND status IN ('new','contacted') RETURNING id",[ident(data.id),u.sub]);
+ if(!result.rowCount)fail(404,'ORDER','Không tìm thấy đơn đang chờ xác nhận.');
+ return {reported:true};
 }
 async function updateInquiry(user,data){
  requireAdmin(user);await ensureSchema();
@@ -223,4 +246,6 @@ async function updateInquiry(user,data){
 }
 module.exports={ResourceError,CHUNK_BYTES,MAX_BYTES,ensureSchema,admin,userIdentity,magicOK,
  list,beginUpload,uploadChunk,finishUpload,moderate,downloadInfo,downloadChunk,
- inquiry,listInquiries,myInquiries,updateInquiry};
+ inquiry,listInquiries,myInquiries,reportTransfer,updateInquiry};
+
+

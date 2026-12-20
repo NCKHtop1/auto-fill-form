@@ -51,7 +51,9 @@ module.exports=async function handler(req,res){
   if(data.action==='finish')return res.json({ok:true,...await resources.finishUpload(who,data)});
   if(data.action==='moderate')return res.json({ok:true,...await resources.moderate(who,data)});
   if(data.action==='inquiry')return res.status(201).json({ok:true,...await resources.inquiry(who,data)});
+  if(data.action==='reportTransfer')return res.json({ok:true,...await resources.reportTransfer(who,data)});
   if(data.action==='inquiryStatus')return res.json({ok:true,...await resources.updateInquiry(who,data)});
   throw new resources.ResourceError(400,'UNKNOWN_ACTION','Chức năng không tồn tại.');
  }catch(e){return error(res,e)}
 };
+
