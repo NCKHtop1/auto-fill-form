@@ -26,7 +26,7 @@ module.exports=async function handler(req,res){
    publicForm=await forms.loadPublicForm(formUrl);
    if(!publicForm.acceptingResponses)reasons.push('Form chưa mở nhận phản hồi công khai.');
    else if(!publicForm.questions.length)reasons.push('Form chưa có câu hỏi để gửi.');
-   else if(publicForm.unsupportedNavigation){
+   else if(publicForm.unsupportedNavigation&&!publicForm.hasEarlySubmit){
     const reason=publicForm.navigationReason;
     const note=reason==='choice_jump'
      ?'Form có lựa chọn bỏ qua một số phần. Muốn điền đủ câu hỏi, hãy chọn “Tiếp tục đến phần tiếp theo” cho lựa chọn đó trong Google Forms.'
@@ -43,5 +43,5 @@ module.exports=async function handler(req,res){
  return res.status(200).json({ok:true,canSend:!!session&&formAllowed,configured,
   signedIn:!!session,formAllowed,accessMode:publicForm?.accessMode||null,
   editorVerified:false,canReadPublicSheet:true,earlySubmitSupported:!!publicForm?.hasEarlySubmit,
-  notes:publicForm?.hasEarlySubmit?['Đã nhận diện nhánh nộp sớm. Chỉ các câu thuộc đường đi được chọn mới bắt buộc; nhánh không hỗ trợ sẽ dừng trước khi gửi.']:[],reasons});
+  notes:publicForm?.hasEarlySubmit?[publicForm.unsupportedNavigation?'Form có thêm nhánh nhảy phần chưa hỗ trợ: chỉ dòng chọn nhánh nộp sớm hợp lệ mới được gửi.':'Nhận diện nhánh nộp sớm. Chỉ các câu thuộc đường đi được chọn mới bắt buộc.']:[],reasons});
 };
