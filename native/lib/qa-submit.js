@@ -63,7 +63,9 @@ function plannedPath(form,answers){
 function prepareFields(form,answers) {
  if(!form||!Array.isArray(form.questions)||!form.questions.length)throw new Error('Không đọc được câu hỏi Google Form.');
  if(!form.acceptingResponses)throw new Error('Google Form hiện không nhận phản hồi.');
- if(form.unsupportedNavigation)throw new Error('Một nhánh hoặc phần chuyển hướng tới phần không được hỗ trợ. Chưa gửi.');
+ if(form.unsupportedNavigation)throw new Error(form.navigationReason==='choice_jump'?
+  'Một lựa chọn đang bỏ qua phần khác. Cần chỉnh điều hướng trong Google Forms trước khi gửi.':
+  'Các phần của Form không chuyển theo thứ tự. Cần chỉnh điều hướng trong Google Forms trước khi gửi.');
  const plan=plannedPath(form,answers);
  if(plan.questions.some(q=>!q.supported||!ALLOWED_TYPES.has(q.type)))
    throw new Error('Nhánh được chọn có câu hỏi chưa hỗ trợ gửi tự động.');
