@@ -143,6 +143,8 @@ async function getOwnedOrPublic(user,id){
  const x=await db.query('SELECT * FROM ps_resources WHERE id=$1',[ident(id)]);
  const r=x.rows[0];if(!r||r.status!=='published'&&r.owner_sub!==u.sub&&!admin(u))fail(404,'NOT_FOUND','Tài liệu chưa công bố hoặc bạn không có quyền.');
  if(r.status==='uploading')fail(409,'UPLOAD_STATE','Tệp chưa hoàn tất.');
+ if(r.kind==='dataset'&&r.price_vnd>0&&r.owner_sub!==u.sub&&!admin(u))
+  fail(403,'ORDER_REQUIRED','Bộ dữ liệu có phí chỉ được quản trị viên bàn giao sau khi xác nhận đơn hàng; chưa được tải tự do.');
  return r;
 }
 async function downloadInfo(user,id){
