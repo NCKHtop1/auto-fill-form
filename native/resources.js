@@ -1,0 +1,274 @@
+(function(){
+'use strict';
+const main=document.querySelector('main'),blog=document.getElementById('blog');
+if(!main||!blog)return;
+function create(sectionId,heading){
+ const node=document.createElement('section');node.id=sectionId;node.className='section-block hidden ps-market';node.setAttribute('aria-label',heading);
+ return node;
+}
+const data=create('data','Gian hàng dữ liệu mẫu'),ebooks=create('ebooks','Thư viện Ebook PandaStudy');
+data.innerHTML=[
+ '<div class="ps-market-hero"><span class="ps-market-eyebrow">PANDASTUDY · DATA STORE</span>',
+ '<h2>Dữ liệu mẫu có sẵn & dịch vụ theo yêu cầu</h2>',
+ '<p>Khám phá bộ dữ liệu học tập SPSS, AMOS, SmartPLS có nguồn gốc và quyền sử dụng rõ ràng. ',
+ 'Mọi bộ dữ liệu mô phỏng đều được ghi nhãn; không được dùng như phản hồi khảo sát thực tế.</p>',
+ '<div class="ps-market-guide"><span>SPSS · Cronbach · EFA · Hồi quy</span><span>AMOS · CFA · SEM</span>',
+ '<span>SmartPLS · PLS-SEM</span><span>Dữ liệu mô phỏng / được phép chia sẻ</span></div></div>',
+ '<div class="ps-resource-toolbar"><h3>Danh mục dữ liệu đã được duyệt</h3>',
+ '<select id="psDataFilter" aria-label="Lọc dữ liệu"><option value="">Tất cả</option><option>SPSS</option>',
+ '<option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></div>',
+ '<div id="psDataGrid" class="ps-resource-grid" aria-live="polite"></div>',
+ '<div class="ps-market-panel" id="psDataOrder">',
+ '<h3>Yêu cầu mua dữ liệu hoặc đặt bộ dữ liệu theo đề bài</h3>',
+ '<p>Hãy mô tả số lượng mẫu, biến, phương pháp phân tích và định dạng mong muốn. ',
+ 'Quản trị viên sẽ trao đổi báo giá riêng; biểu mẫu này <strong>không thu tiền</strong> và không trừ phiếu Google Form.</p>',
+ '<form class="ps-market-form" id="psDataInquiryForm">',
+ '<label>Chủ đề / tên mô hình <input name="topic" maxlength="180" required placeholder="Ví dụ: Mô hình chất lượng dịch vụ"></label>',
+ '<label>Phần mềm / phương pháp <select name="method"><option>SPSS</option><option>AMOS</option>',
+ '<option>SmartPLS</option><option>Excel / CSV</option><option>Khác</option></select></label>',
+ '<label class="ps-wide">Yêu cầu chi tiết <textarea name="details" maxlength="2300" required placeholder="Mục tiêu học tập, biến quan sát, cỡ mẫu mong muốn, định dạng và thời hạn..."></textarea></label>',
+ '<label class="ps-check ps-wide"><input type="checkbox" name="confirmed" required> ',
+ '<span>Tôi hiểu đây là yêu cầu tư vấn, chưa phát sinh thanh toán; dữ liệu phải được sử dụng đúng mục đích và không giả làm khảo sát thực tế.</span></label>',
+ '<button type="submit">Gửi yêu cầu đến quản trị viên</button></form>',
+ '<p class="ps-resource-status" id="psDataOrderStatus" role="status"></p></div>',
+ '<div id="psDatasetAdmin" class="ps-market-panel" hidden>',
+ '<h3>Quản trị viên · Đăng bộ dữ liệu có sẵn</h3>',
+ '<p>Chỉ xuất bản tệp mà bạn sở hữu hoặc được phép phân phối. Dữ liệu tổng hợp/mô phỏng phải được ghi rõ.',
+ ' Giá là giá bộ dữ liệu, không liên quan số phiếu PandaStudy.</p>',
+ '<form class="ps-market-form" id="psDataUploadForm">',
+ '<label>Tên bộ dữ liệu <input name="title" maxlength="160" required></label>',
+ '<label>Phần mềm <select name="subject"><option>SPSS</option><option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></label>',
+ '<label>Phương pháp / mô hình <input name="methodology" maxlength="220" placeholder="Cronbach, EFA, CFA, SEM..."></label>',
+ '<label>Cỡ mẫu <input name="sampleSize" type="number" min="1" max="1000000"></label>',
+ '<label>Nguồn gốc <select name="materialKind" required><option value="synthetic">Dữ liệu mô phỏng</option>',
+ '<option value="licensed">Được phép phân phối</option><option value="public">Dữ liệu công khai hợp lệ</option></select></label>',
+ '<label>Giá (VNĐ) <input name="priceVnd" type="number" min="0" max="50000000" step="1000" value="0" required></label>',
+ '<label class="ps-wide">Mô tả biến, kết cấu và kết quả mẫu <textarea name="summary" maxlength="1600" required></textarea></label>',
+ '<label class="ps-wide">Căn cứ quyền sử dụng / giấy phép <input name="rightsStatement" maxlength="400" required></label>',
+ '<label class="ps-wide">Tải dữ liệu (CSV/XLSX/XLS/SAV/DTA/JSON/ZIP, tối đa 12 MB) ',
+ '<input name="file" type="file" accept=".csv,.tsv,.xlsx,.xls,.sav,.dta,.json,.zip" required></label>',
+ '<label class="ps-check ps-wide"><input type="checkbox" name="rightsConfirmed" required><span>Tôi có quyền chia sẻ/bán tệp này,',
+ ' không chứa thông tin cá nhân chưa được phép và không trình bày dữ liệu mô phỏng là khảo sát thật.</span></label>',
+ '<button type="submit">Tải lên & gửi duyệt</button></form>',
+ '<p id="psDataUploadStatus" class="ps-resource-status" role="status"></p></div>'
+].join('');
+ebooks.innerHTML=[
+ '<div class="ps-market-hero"><span class="ps-market-eyebrow">PANDASTUDY · EBOOK LIBRARY</span>',
+ '<h2>Thư viện Ebook cộng đồng</h2>',
+ '<p>Chia sẻ tài liệu học tập, thống kê, SPSS, AMOS, SmartPLS và hướng dẫn sử dụng dữ liệu. ',
+ 'Người dùng có thể tải Ebook PDF/EPUB do mình sở hữu hoặc có quyền chia sẻ. Tài liệu chỉ hiển thị sau khi quản trị viên kiểm duyệt.</p>',
+ '<div class="ps-market-guide"><span>PDF · EPUB</span><span>Tối đa 12 MB/tệp</span>',
+ '<span>Kiểm duyệt bản quyền trước khi đăng</span></div></div>',
+ '<div class="ps-resource-toolbar"><h3>Ebook được cộng đồng chia sẻ</h3><button id="psReloadEbooks" class="ps-secondary" type="button">Làm mới</button></div>',
+ '<div id="psEbookGrid" class="ps-resource-grid" aria-live="polite"></div>',
+ '<div class="ps-market-panel" id="psEbookUploadPanel">',
+ '<h3>Đóng góp Ebook của bạn</h3>',
+ '<p>Chấp nhận PDF/EPUB tối đa 12 MB. Tải theo từng phần để tương thích Vercel; ',
+ 'người dùng và quản trị viên xem được trạng thái duyệt. Không đăng sách vi phạm bản quyền hoặc chứa dữ liệu cá nhân nhạy cảm.</p>',
+ '<form class="ps-market-form" id="psEbookUploadForm">',
+ '<label>Tên Ebook <input name="title" required maxlength="160"></label>',
+ '<label>Chủ đề <select name="subject"><option>SPSS</option><option>AMOS</option><option>SmartPLS</option>',
+ '<option>Excel / Phân tích dữ liệu</option><option>Nghiên cứu khoa học</option><option>Khác</option></select></label>',
+ '<label class="ps-wide">Giới thiệu nội dung <textarea name="summary" maxlength="1600" required></textarea></label>',
+ '<label class="ps-wide">Tác giả / nguồn / giấy phép chia sẻ <input name="rightsStatement" maxlength="400" required placeholder="Tên tác giả và quyền chia sẻ..."></label>',
+ '<label class="ps-wide">Tệp Ebook (PDF/EPUB, tối đa 12 MB)<input name="file" type="file" accept=".pdf,.epub" required></label>',
+ '<label class="ps-check ps-wide"><input type="checkbox" name="rightsConfirmed" required><span>Tôi có quyền chia sẻ hợp pháp tài liệu,',
+ ' không tải nội dung vi phạm bản quyền và đồng ý để PandaStudy kiểm duyệt trước khi đăng.</span></label>',
+ '<button type="submit">Gửi Ebook xét duyệt</button></form>',
+ '<p id="psEbookUploadStatus" class="ps-resource-status" role="status"></p></div>',
+ '<div class="ps-market-panel"><h3>Ebook của tôi</h3><div id="psMyEbooks"></div></div>',
+ '<div class="ps-market-panel" id="psLibraryAdmin" hidden><h3>Quản trị viên · Duyệt thư viện & yêu cầu dữ liệu</h3>',
+ '<div id="psPendingResources"></div><h3 style="margin-top:24px">Yêu cầu mua dữ liệu và đặt hàng</h3>',
+ '<div id="psResourceInquiries"></div></div>'
+].join('');
+blog.after(data,ebooks);
+const $=selector=>document.querySelector(selector);
+const status=(node,message,error=false)=>{if(!node)return;node.textContent=message||'';node.classList.toggle('is-error',error)};
+const node=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n};
+const humanSize=n=>(Number(n||0)/1048576).toFixed(2)+' MB';
+async function api(action,{method='GET',params={},body}={}){
+ let url='/api/resources';
+ const opts={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:AbortSignal.timeout(30000)};
+ if(method==='GET')url+='?'+new URLSearchParams({action,...params});
+ else{opts.method=method;opts.headers['Content-Type']='application/json';opts.body=JSON.stringify({action,...body})}
+ let response;
+ try{response=await fetch(url,opts)}
+ catch(e){throw new Error(e?.name==='TimeoutError'?'Hết thời gian chờ máy chủ. Hãy kiểm tra trạng thái trước khi gửi lại.':'Không kết nối được thư viện.')}
+ const json=await response.json().catch(()=>({}));
+ if(!response.ok||!json.ok)throw new Error(json.error||'Có lỗi HTTP '+response.status);
+ return json;
+}
+let isAdmin=false,datasets=[],bookList=[],loading=false,activeProductId=null;
+function badge(text){return node('span','',text)}
+function empty(place,message){place.replaceChildren(node('div','ps-resource-empty',message))}
+function resourceCard(item){
+ const card=node('article','ps-resource-card');
+ const tags=node('div','ps-resource-tags');
+ tags.append(badge(item.subject),badge(item.ext.toUpperCase()));
+ if(item.kind==='dataset')tags.append(badge(item.materialKind==='synthetic'?'Dữ liệu mô phỏng':item.materialKind==='public'?'Dữ liệu công khai':'Được phép phân phối'));
+ card.append(tags,node('h4','',item.title),node('p','',item.summary));
+ if(item.methodology)card.append(node('p','ps-resource-meta','Phương pháp: '+item.methodology));
+ if(item.sampleSize)card.append(node('p','ps-resource-meta','Cỡ mẫu: '+Number(item.sampleSize).toLocaleString('vi-VN')));
+ card.append(node('p','ps-resource-meta',humanSize(item.sizeBytes)));
+ if(item.kind==='dataset'){
+   card.append(node('p','ps-resource-price',item.priceVnd>0?Number(item.priceVnd).toLocaleString('vi-VN')+' đ':'Miễn phí'));
+   const btn=node('button','',item.priceVnd>0?'Yêu cầu mua bộ dữ liệu':'Tải dữ liệu mẫu');
+   btn.type='button';btn.addEventListener('click',()=>item.priceVnd>0?prefillInquiry(item):download(item));
+   card.append(btn);
+ }else{
+   const btn=node('button','', 'Tải Ebook');btn.type='button';btn.addEventListener('click',()=>download(item));card.append(btn);
+ }
+ return card;
+}
+function render(){
+ const filter=$('#psDataFilter').value;
+ const visible=datasets.filter(x=>!filter||x.subject===filter);
+ const grid=$('#psDataGrid');grid.replaceChildren();
+ if(!visible.length)empty(grid,'Chưa có bộ dữ liệu đã được duyệt ở nhóm này. Bạn có thể gửi yêu cầu dữ liệu theo đề bài bên dưới.');
+ else visible.forEach(x=>grid.append(resourceCard(x)));
+ const books=$('#psEbookGrid');books.replaceChildren();
+ if(!bookList.length)empty(books,'Chưa có Ebook được duyệt. Hãy đóng góp tài liệu mà bạn có quyền chia sẻ!');
+ else bookList.forEach(x=>books.append(resourceCard(x)));
+}
+async function load(){
+ if(loading)return;
+ loading=true;
+ try{
+  const [d,e]=await Promise.all([api('list',{params:{kind:'dataset'}}),api('list',{params:{kind:'ebook'}})]);
+  datasets=d.resources;bookList=e.resources;isAdmin=!!d.isAdmin;
+  $('#psDatasetAdmin').hidden=!isAdmin;$('#psLibraryAdmin').hidden=!isAdmin;
+  render();await loadMine();
+  if(isAdmin)await Promise.all([loadReview(),loadRequests()]);
+ }catch(e){empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải Ebook: '+e.message)}
+ finally{loading=false}
+}
+async function loadMine(){
+ const result=await api('list',{params:{kind:'ebook',mine:'1'}});
+ const list=$('#psMyEbooks');list.replaceChildren();
+ if(!result.resources.length){empty(list,'Bạn chưa tải Ebook nào lên.');return}
+ for(const r of result.resources){
+  const row=node('div','ps-resource-review');
+  row.append(node('strong','',r.title),node('small','',r.status==='published'?'Đã đăng':r.status==='pending'?'Chờ duyệt':r.status==='rejected'?'Bị từ chối':r.status==='hidden'?'Đã ẩn':'Đang tải'));
+  if(r.reviewNote)row.append(node('small','',r.reviewNote));
+  list.append(row);
+ }
+}
+async function loadReview(){
+ const result=await api('list',{params:{review:'1'}});
+ const place=$('#psPendingResources');place.replaceChildren();
+ const pending=result.resources.filter(x=>x.status==='pending');
+ if(!pending.length){empty(place,'Không có tài liệu cần duyệt.');return}
+ for(const r of pending){
+  const row=node('div','ps-resource-review');
+  row.append(node('strong','',r.kind.toUpperCase()+' · '+r.title+' · '+r.ownerEmail+' · '+humanSize(r.sizeBytes)));
+  const view=node('button','ps-secondary','Tải để kiểm tra');view.type='button';view.addEventListener('click',()=>download(r));
+  const approve=node('button','', 'Duyệt đăng');approve.type='button';approve.addEventListener('click',()=>moderate(r,'published'));
+  const reject=node('button','ps-secondary','Từ chối');reject.type='button';reject.addEventListener('click',()=>moderate(r,'rejected'));
+  row.append(view,approve,reject);place.append(row);
+ }
+}
+async function moderate(item,decision){
+ const note=decision==='rejected'?prompt('Lý do từ chối (không bắt buộc):')||'':'';
+ if(decision==='published'&&!confirm('Bạn đã xem tệp, kiểm tra quyền chia sẻ, bảo mật và nội dung trước khi công bố?'))return;
+ try{await api('moderate',{method:'POST',body:{id:item.id,status:decision,note}});await load()}
+ catch(e){alert('Không cập nhật được: '+e.message)}
+}
+async function loadRequests(){
+ const result=await api('inquiries');
+ const out=$('#psResourceInquiries');out.replaceChildren();
+ if(!result.requests.length){empty(out,'Chưa có yêu cầu mua hoặc đặt dữ liệu.');return}
+ for(const r of result.requests){
+  const box=node('div','ps-resource-review');
+  const text=node('div','');
+  text.append(node('strong','',r.topic+' · '+r.requester_email),node('p','',r.details),node('small','',r.status));
+  box.append(text);
+  const select=node('select','');
+  for(const status of ['new','contacted','closed']){const o=node('option','',status);o.value=status;o.selected=status===r.status;select.append(o)}
+  select.addEventListener('change',async()=>{try{await api('inquiryStatus',{method:'POST',body:{id:r.id,status:select.value}})}catch(e){alert(e.message)}});
+  box.append(select);out.append(box);
+ }
+}
+function prefillInquiry(item){
+ activeProductId=item.id;
+ const form=$('#psDataInquiryForm');
+ form.elements.topic.value=item.title;
+ form.elements.details.value='Tôi quan tâm bộ dữ liệu mã '+item.id+'. Vui lòng hướng dẫn cách mua và các điều kiện cấp tệp.';
+ $('#psDataOrder').scrollIntoView({behavior:'smooth',block:'center'});
+ form.elements.details.focus();
+}
+$('#psDataInquiryForm').addEventListener('submit',async ev=>{
+ ev.preventDefault();
+ const form=ev.currentTarget,btn=form.querySelector('button[type=submit]'),s=$('#psDataOrderStatus');
+ btn.disabled=true;status(s,'Đang gửi yêu cầu...');
+ try{
+  const f=new FormData(form);
+  const topic=String(f.get('topic')||'').trim(),method=String(f.get('method')||'').trim();
+  const details='Phương pháp: '+method+'. '+String(f.get('details')||'').trim();
+  const kind=activeProductId?'buy':'custom';
+  const result=await api('inquiry',{method:'POST',body:{kind,topic,details,resourceId:activeProductId,confirmed:f.has('confirmed')}});
+  status(s,result.message);form.reset();activeProductId=null;
+  if(isAdmin)await loadRequests();
+ }catch(e){status(s,e.message,true)}
+ finally{btn.disabled=false}
+});
+async function uploadFile(form,kind,s){
+ const btn=form.querySelector('button[type=submit]');btn.disabled=true;
+ const f=new FormData(form),file=f.get('file');
+ if(!(file instanceof File)||!file.size)throw new Error('Hãy chọn tệp hợp lệ.');
+ if(file.size>12*1024*1024)throw new Error('Tệp lớn hơn 12 MB. Hãy chia nhỏ hoặc nén tài liệu.');
+ const data={
+  kind,title:String(f.get('title')||''),summary:String(f.get('summary')||''),
+  subject:String(f.get('subject')||''),methodology:String(f.get('methodology')||''),
+  sampleSize:f.get('sampleSize')||null,priceVnd:kind==='dataset'?Number(f.get('priceVnd')):0,
+  materialKind:kind==='dataset'?String(f.get('materialKind')):'educational',
+  rightsStatement:String(f.get('rightsStatement')||''),fileName:file.name,
+  sizeBytes:file.size,rightsConfirmed:f.has('rightsConfirmed')
+ };
+ try{
+  status(s,'Đang tạo yêu cầu upload...');
+  const init=await api('begin',{method:'POST',body:data});
+  const chunks=init.totalChunks;
+  for(let i=0;i<chunks;i++){
+   const part=file.slice(i*init.chunkBytes,(i+1)*init.chunkBytes);
+   const bytes=new Uint8Array(await part.arrayBuffer());
+   let bin='';for(let j=0;j<bytes.length;j+=8192)bin+=String.fromCharCode(...bytes.subarray(j,j+8192));
+   await api('chunk',{method:'POST',body:{id:init.id,index:i,data:btoa(bin)}});
+   status(s,'Đang tải: '+Math.round((i+1)/chunks*100)+'% ('+(i+1)+'/'+chunks+' phần)');
+  }
+  await api('finish',{method:'POST',body:{id:init.id}});
+  status(s,'Đã nhận tệp. Tài liệu đang chờ quản trị viên kiểm duyệt; chưa công bố.');
+  form.reset();await load();
+ }finally{btn.disabled=false}
+}
+for(const [formId,kind,statusId] of [['psEbookUploadForm','ebook','psEbookUploadStatus'],['psDataUploadForm','dataset','psDataUploadStatus']]){
+ $('#'+formId).addEventListener('submit',async ev=>{
+  ev.preventDefault();const s=$('#'+statusId);
+  try{await uploadFile(ev.currentTarget,kind,s)}catch(e){status(s,'Không tải được: '+e.message,true)}
+ });
+}
+async function download(item){
+ try{
+  const info=await api('info',{params:{id:item.id}});
+  const chunks=[];
+  for(let i=0;i<info.chunks;i++){
+   const res=await fetch('/api/resources?'+new URLSearchParams({action:'chunk',id:item.id,index:String(i)}),
+    {credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(30000)});
+   if(!res.ok)throw new Error('Tải tệp thất bại ở phần '+(i+1)+' (HTTP '+res.status+').');
+   chunks.push(await res.arrayBuffer());
+  }
+  const blob=new Blob(chunks,{type:'application/octet-stream'});
+  if(blob.size!==info.bytes)throw new Error('Dung lượng tệp tải về không khớp.');
+  const url=URL.createObjectURL(blob),a=node('a');
+  a.href=url;a.download=info.name||'tai-lieu';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),20000);
+ }catch(e){alert('Không tải được tài liệu: '+e.message)}
+}
+$('#psDataFilter').addEventListener('change',render);
+$('#psReloadEbooks').addEventListener('click',load);
+function onRoute(){
+ const hash=location.hash;
+ if(hash==='#data'||hash==='#ebooks')load();
+}
+addEventListener('hashchange',onRoute);
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onRoute);else onRoute();
+})();
