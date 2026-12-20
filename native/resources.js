@@ -31,6 +31,7 @@ data.innerHTML=[
  '<span>Tôi hiểu đây là yêu cầu tư vấn, chưa phát sinh thanh toán; dữ liệu phải được sử dụng đúng mục đích và không giả làm khảo sát thực tế.</span></label>',
  '<button type="submit">Gửi yêu cầu đến quản trị viên</button></form>',
  '<p class="ps-resource-status" id="psDataOrderStatus" role="status"></p></div>',
+ '<div class="ps-market-panel"><h3>Yêu cầu dữ liệu của tôi</h3><p>Yêu cầu mua dữ liệu có phí chỉ được mở tải sau khi quản trị viên xác nhận đã xử lý đơn và đối chiếu giao dịch riêng.</p><div id="psMyDataOrders"></div></div>',
  '<div id="psDatasetAdmin" class="ps-market-panel" hidden>',
  '<h3>Quản trị viên · Đăng bộ dữ liệu có sẵn</h3>',
  '<p>Chỉ xuất bản tệp mà bạn sở hữu hoặc được phép phân phối. Dữ liệu tổng hợp/mô phỏng phải được ghi rõ.',
@@ -137,7 +138,7 @@ async function load(){
   const [d,e]=await Promise.all([api('list',{params:{kind:'dataset'}}),api('list',{params:{kind:'ebook'}})]);
   datasets=d.resources;bookList=e.resources;isAdmin=!!d.isAdmin;
   $('#psDatasetAdmin').hidden=!isAdmin;$('#psLibraryAdmin').hidden=!isAdmin;
-  render();await loadMine();
+  render();await Promise.all([loadMine(),loadMyOrders()]);
   if(isAdmin)await Promise.all([loadReview(),loadRequests()]);
  }catch(e){empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải Ebook: '+e.message)}
  finally{loading=false}
@@ -153,6 +154,26 @@ async function loadMine(){
   list.append(row);
  }
 }
+async function loadMyOrders(){
+ const result=await api('myInquiries');
+ const place=$('#psMyDataOrders');place.replaceChildren();
+ if(!result.requests.length){empty(place,'Bạn chưa gửi yêu cầu mua hoặc đặt bộ dữ liệu.');return}
+ for(const r of result.requests){
+  const row=node('div','ps-resource-review');
+  const copy=node('div','');
+  const statusText=r.status==='fulfilled'?'Đã xác nhận bàn giao':r.status==='contacted'?'Đang liên hệ':r.status==='closed'?'Đã đóng':'Đã tiếp nhận';
+  copy.append(node('strong','',r.topic),node('small','',statusText+' · '+r.kind));
+  row.append(copy);
+  if(r.status==='fulfilled'&&r.kind==='buy'&&r.resourceId){
+   const button=node('button','','Tải dữ liệu đã mua');
+   button.type='button';
+   button.addEventListener('click',()=>download({id:r.resourceId,title:r.resourceTitle||r.topic}));
+   row.append(button);
+  }
+  place.append(row);
+ }
+}
+
 async function loadReview(){
  const result=await api('list',{params:{review:'1'}});
  const place=$('#psPendingResources');place.replaceChildren();
@@ -183,8 +204,18 @@ async function loadRequests(){
   text.append(node('strong','',r.topic+' · '+r.requester_email),node('p','',r.details),node('small','',r.status));
   box.append(text);
   const select=node('select','');
-  for(const status of ['new','contacted','closed']){const o=node('option','',status);o.value=status;o.selected=status===r.status;select.append(o)}
-  select.addEventListener('change',async()=>{try{await api('inquiryStatus',{method:'POST',body:{id:r.id,status:select.value}})}catch(e){alert(e.message)}});
+  const statuses=r.kind==='buy'?['new','contacted','fulfilled','closed']:['new','contacted','closed'];
+  for(const status of statuses){const o=node('option','',status);o.value=status;o.selected=status===r.status;select.append(o)}
+  select.addEventListener('change',async()=>{
+   const previous=r.status;
+   let confirmedFulfillment=false;
+   if(select.value==='fulfilled'){
+    confirmedFulfillment=confirm('CHỈ chọn OK khi bạn đã kiểm tra thanh toán hợp lệ và quyền giao bộ dữ liệu. Hệ thống sẽ mở quyền tải file cho đúng tài khoản Google của người mua. Tiếp tục?');
+    if(!confirmedFulfillment){select.value=previous;return}
+   }
+   try{await api('inquiryStatus',{method:'POST',body:{id:r.id,status:select.value,confirmedFulfillment}});r.status=select.value}
+   catch(e){select.value=previous;alert(e.message)}
+  });
   box.append(select);out.append(box);
  }
 }
@@ -206,7 +237,7 @@ $('#psDataInquiryForm').addEventListener('submit',async ev=>{
   const details='Phương pháp: '+method+'. '+String(f.get('details')||'').trim();
   const kind=activeProductId?'buy':'custom';
   const result=await api('inquiry',{method:'POST',body:{kind,topic,details,resourceId:activeProductId,confirmed:f.has('confirmed')}});
-  status(s,result.message);form.reset();activeProductId=null;
+  status(s,result.message);form.reset();activeProductId=null;await loadMyOrders();
   if(isAdmin)await loadRequests();
  }catch(e){status(s,e.message,true)}
  finally{btn.disabled=false}
