@@ -135,7 +135,7 @@ function publicPageLayout(items){
  const pageIds=pages.map(p=>p.header?.[0]);
  // Google uses -2 for the ordinary "continue to next section" action.
  const isDefaultNext=target=>target==null||target===0||target==='0'||target===-2||target==='-2';
- const isSubmit=target=>target===-3||target==='-3'||target===-1||target==='-1';
+ const isSubmit=target=>target===-3||target==='-3';
  let navigationReason='';
  if(pages.length>50)navigationReason='too_many_pages';
  if(!pages.some(p=>p.questionCount))navigationReason='no_questions';
