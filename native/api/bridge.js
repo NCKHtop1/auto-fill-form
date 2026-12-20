@@ -1,5 +1,5 @@
 'use strict';
-const auth=require('../lib/auth');const form=require('../lib/forms');const validate=require('../lib/validation');
+const auth=require('../lib/auth');const form=require('../lib/forms');const validate=require('../lib/validation');const qa=require('../lib/qa-submit');
 const MAX_PER_CALL=50;
 function fail(res,status,message){return res.status(status).json({ok:false,error:message})}
 // Public questionnaire import and read-only validation are available without OAuth.
@@ -59,8 +59,15 @@ module.exports=async function handler(req,res){
     if(!Array.isArray(rows)||rows.length<1||rows.length>MAX_PER_CALL)
      return fail(res,400,'Mỗi lần kiểm tra nhận tối đa 50 dòng.');
     const results=rows.map((row,i)=>{
-     const issues=validate.validate(f.questions,row?.answers||row);
-     return {index:i+1,valid:!issues.length,issues};
+     const answers=row?.answers||row;
+     try{
+      const route=qa.plannedPath(f,answers);
+      if(route.questions.some(q=>!q.supported))return {index:i+1,valid:false,
+       issues:['Nhánh này có câu hỏi chưa được hỗ trợ gửi tự động.']};
+      const issues=validate.validate(route.questions,answers);
+      return {index:i+1,valid:!issues.length,issues,
+       earlySubmit:route.earlySubmit,skippedQuestions:route.skipped};
+     }catch(e){return {index:i+1,valid:false,issues:[e.message||'Không xác định được nhánh Form.']}}
     });
     return res.json({valid:results.every(x=>x.valid),total:results.length,
      invalid:results.filter(x=>!x.valid).length,results});
