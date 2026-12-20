@@ -29,22 +29,49 @@ function responseUrl(responderUri) {
   url.search='';url.hash='';
   return url.toString();
 }
+
+function isSubmitTarget(value){return value===-3||value==='-3'||value===-1||value==='-1'}
+function isNextTarget(value){return value==null||value===0||value==='0'||value===-2||value==='-2'}
+function plannedPath(form,answers){
+ const questions=Array.isArray(form?.questions)?form.questions:[];
+ const navigation=form?.navigation;
+ if(!navigation?.sections?.length)return {questions,pageHistory:form?.pageHistory||'0',earlySubmit:false,skipped:0};
+ if(form.unsupportedNavigation)throw new Error('Form có điều hướng nhảy phần chưa hỗ trợ.');
+ let earlySubmit=false;
+ const visited=[];
+ for(let i=0;i<navigation.sections.length;i++){
+  visited.push(i);
+  let route=null;
+  for(const q of questions){
+   if((q.pageIndex??0)!==i||!['multiple_choice','dropdown'].includes(q.type)||validate.isEmpty(answers?.[q.id]))continue;
+   const value=validate.normalizeAnswer(q,answers[q.id]);
+   const to=navigation.questionRoutes?.[q.id]?.[value];
+   if(!isNextTarget(to)){route=to;break}
+  }
+  if(isNextTarget(route))route=navigation.sections[i].after;
+  if(isSubmitTarget(route)){earlySubmit=true;break}
+  const next=navigation.pageIds?.[i+1];
+  if(isNextTarget(route)||next!=null&&String(route)===String(next))continue;
+  if(i===navigation.sections.length-1&&String(route)===String(navigation.sections[i].id))break;
+  throw new Error('Đường đi của Form chưa hỗ trợ; không gửi để tránh sai dữ liệu.');
+ }
+ const available=new Set(visited);
+ const selected=questions.filter(q=>available.has(q.pageIndex??0));
+ return {questions:selected,pageHistory:visited.join(','),earlySubmit,skipped:questions.length-selected.length,visited};
+}
+
 function prepareFields(form,answers) {
-  if (!form || !Array.isArray(form.questions) || !form.questions.length)
-    throw new Error('Không đọc được câu hỏi Google Form.');
-  if (!form.acceptingResponses) throw new Error('Google Form hiện không nhận phản hồi.');
-  if (form.unsupportedNavigation) throw new Error(
-    form.navigationReason==='choice_jump'
-     ?'Một lựa chọn đang bỏ qua phần khác. Cần chỉnh điều hướng trong Google Forms trước khi gửi.'
-     :'Các phần của Form không chuyển theo thứ tự. Cần chỉnh điều hướng trong Google Forms trước khi gửi.');
-  if (form.questions.some(q=>!q.supported||!ALLOWED_TYPES.has(q.type)))
-    throw new Error('Google Form có câu hỏi chưa hỗ trợ gửi tự động.');
-  const issues=validate.validate(form.questions,answers);
-  if (issues.length) throw new Error('Dữ liệu không hợp lệ: '+issues.join(' | '));
-  const params=validate.fields(form.questions,answers);
-  if(!Array.from(params.keys()).some(k=>k.startsWith('entry.')))
-    throw new Error('Không có trường trả lời nào được điền.');
-  return params;
+ if(!form||!Array.isArray(form.questions)||!form.questions.length)throw new Error('Không đọc được câu hỏi Google Form.');
+ if(!form.acceptingResponses)throw new Error('Google Form hiện không nhận phản hồi.');
+ if(form.unsupportedNavigation)throw new Error('Một nhánh hoặc phần chuyển hướng tới phần không được hỗ trợ. Chưa gửi.');
+ const plan=plannedPath(form,answers);
+ if(plan.questions.some(q=>!q.supported||!ALLOWED_TYPES.has(q.type)))
+   throw new Error('Nhánh được chọn có câu hỏi chưa hỗ trợ gửi tự động.');
+ const issues=validate.validate(plan.questions,answers);
+ if(issues.length)throw new Error('Dữ liệu không hợp lệ: '+issues.join(' | '));
+ const params=validate.fields(plan.questions,answers);
+ if(!Array.from(params.keys()).some(k=>k.startsWith('entry.')))throw new Error('Không có trường trả lời nào được điền.');
+ return params;
 }
 
 const HIDDEN_FORM_KEYS = new Set(['fbzx','fvv','partialResponse','pageHistory','submissionTimestamp']);
@@ -106,6 +133,7 @@ function samePublicQuestionSchema(expected,actual){
  return JSON.stringify((expected||[]).map(compact))===JSON.stringify((actual||[]).map(compact));
 }
 async function sendOne({form,answers,fetchImpl=fetch}) {
+ const plan=plannedPath(form,answers);
  const body=prepareFields(form,answers);
  const destination=responseUrl(form.responderUri);
  let context;
@@ -127,7 +155,8 @@ async function sendOne({form,answers,fetchImpl=fetch}) {
    // before dispatch. Never use a stale page count or stale entry IDs.
    const current=forms.parsePublicFormHtml(respondentHtml,form.id,form.responderUri);
    if(current.unsupportedNavigation || current.pageHistory!==form.pageHistory ||
-       !samePublicQuestionSchema(form.questions,current.questions))
+        !samePublicQuestionSchema(form.questions,current.questions) ||
+        JSON.stringify(current.navigation||null)!==JSON.stringify(form.navigation||null))
     return {status:'failed',delivery:'not_sent',note:'Google Form đã đổi câu hỏi, mã trường hoặc cấu trúc phần. Nhập lại Form rồi kiểm tra dữ liệu trước khi gửi.'};
   }
  }catch(e){return {status:'failed',delivery:'not_sent',note:e.message};}
@@ -135,9 +164,9 @@ async function sendOne({form,answers,fetchImpl=fetch}) {
  if(!body.has('fvv'))body.set('fvv','1');
  // The first page's hidden value is commonly "0", even when the Form has
  // many pages. Posting it unchanged silently drops later page answers.
- const pageHistory=form.pageHistory||hidden.get('pageHistory')||'0';
+ const pageHistory=plan.pageHistory||form.pageHistory||hidden.get('pageHistory')||'0';
  if(!/^0(?:,[1-9][0-9]*)*$/.test(pageHistory) ||
-    (form.pageCount && pageHistory.split(',').length!==form.pageCount))
+    (form.pageCount && pageHistory.split(',').length>form.pageCount))
   return {status:'failed',delivery:'not_sent',note:'Không xác định được đầy đủ các phần của Form. Chưa gửi và không trừ lượt.'};
  body.set('pageHistory',pageHistory);
  body.set('submit','Submit');
@@ -164,11 +193,13 @@ async function sendOne({form,answers,fetchImpl=fetch}) {
  catch{return {status:'unverified',delivery:'unknown',note:'Không đọc được trang xác nhận. Không tự gửi lại.'};}
  if(!confirmationPage(resultHtml))
    return {status:'unverified',delivery:'unknown',note:'Không thấy bằng chứng xác nhận độc lập rằng Google đã nhận. Kiểm tra Form/Sheet trước khi thử lại.'};
- const filledQuestions=form.questions.filter(q=>!validate.isEmpty(answers[q.id])).length;
+ const filledQuestions=plan.questions.filter(q=>!validate.isEmpty(answers[q.id])).length;
  return {status:'page-confirmed',delivery:'confirmed',receivedAt:new Date().toISOString(),
-   filledQuestions,totalQuestions:form.questions.length,pageCount:form.pageCount||1,
-   note:'Google đã xác nhận nhận phản hồi. Đã gửi giá trị cho '+filledQuestions+'/'+form.questions.length+
-    ' câu trên '+(form.pageCount||1)+' phần; cần kiểm tra các cột trên Sheet để xác nhận từng câu đã được lưu.'};
+  filledQuestions,totalQuestions:form.questions.length,pageCount:form.pageCount||1,
+  earlySubmit:plan.earlySubmit,visitedPageCount:plan.visited?.length||form.pageCount||1,
+  skippedQuestions:plan.skipped,
+  note:'Google đã xác nhận phản hồi'+(plan.earlySubmit?' từ nhánh nộp sớm':'')+'. Đã gửi '+filledQuestions+
+    ' câu ở '+(plan.visited?.length||form.pageCount||1)+' phần. '+(plan.skipped?'Bỏ qua '+plan.skipped+' câu nằm ở các phần không hiển thị. ':'')+'Hãy đối chiếu Google Sheet.'};
 }
 
-module.exports={parseAllowlist,allowedAdmin,canTest,sendingConfigured,responseUrl,prepareFields,hiddenFormValues,confirmationPage,sendOne};
+module.exports={parseAllowlist,allowedAdmin,canTest,sendingConfigured,responseUrl,plannedPath,prepareFields,hiddenFormValues,confirmationPage,sendOne};
