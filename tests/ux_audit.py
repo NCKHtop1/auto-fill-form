@@ -236,7 +236,7 @@ try:
               "Xem gói/đóng modal không tạo đơn; cuộn trang được khôi phục",viewport=str(modal_width)+"px")
     page.set_viewport_size({"width":1440,"height":900})
     for tag,screen in [("app","app"),("blog","blog"),("how","how"),
-                       ("faq","faq"),("about","about"),("previewSection","app"),
+                       ("faq","about"),("about","about"),("previewSection","app"),
                        ("dropZone","app"),("formSetupStep","app")]:
         navigate(page,tag,screen)
         check("NAV-"+tag.upper(),"Điều hướng","P1",page.locator("#"+screen).is_visible(),
@@ -244,7 +244,7 @@ try:
         if screen not in ["home","app"]:
             check("ISOLATE-"+screen.upper(),"Điều hướng","P2",
                 page.locator("#app").is_hidden() and
-                all(page.locator("#"+x).is_hidden() for x in ["blog","how","faq","about"] if x!=screen),
+                all(page.locator("#"+x).is_hidden() for x in ["blog","how","about"] if x!=screen),
                 "Chỉ hiển thị nội dung tab hiện tại")
     navigate(page,"blog","blog")
     check("UX-005","Blog","P1",page.locator("#blogGrid article").count()==5,
@@ -275,13 +275,13 @@ try:
           "Tiêu đề bản nháp kiểm thử PandaStudy","Bản nháp vẫn còn sau tải lại")
     # Browser back / forward must preserve working navigation state.
     navigate(page,"app","app")
-    navigate(page,"faq","faq")
+    navigate(page,"faq","about")
     page.go_back(wait_until="domcontentloaded")
     wait_hash(page,"app")
     check("UX-011","Điều hướng","P2",page.locator("#app").is_visible() and
           page.locator("#faq").is_hidden(),"Lùi trình duyệt trở lại Công cụ")
     page.go_forward(wait_until="domcontentloaded")
-    wait_hash(page,"faq")
+    wait_hash(page,"about")
     check("UX-012","Điều hướng","P2",page.locator("#faq").is_visible(),
           "Tiến trình duyệt sang FAQ")
     navigate(page,"home","home")
@@ -339,7 +339,7 @@ try:
           "e => !!e.labels?.length || !!e.getAttribute('aria-label') || !!e.getAttribute('aria-labelledby')")),
           "Ô nhập Form cần accessible name thay vì chỉ placeholder")
     all_unnamed=[]
-    for hash_value,screen in [("app","app"),("blog","blog"),("faq","faq")]:
+    for hash_value,screen in [("app","app"),("blog","blog"),("faq","about")]:
         navigate(page,hash_value,screen)
         missing=unnamed_inputs(page)
         all_unnamed.extend((hash_value,m) for m in missing)
@@ -355,7 +355,7 @@ try:
     page.locator("#mobileMenu").count()  # Used at mobile breakpoints below.
     for width in [320,360,375,390,768,1024,1440]:
         page.set_viewport_size({"width":width,"height":860})
-        for tab,screen in [("home","home"),("app","app"),("blog","blog"),("faq","faq")]:
+        for tab,screen in [("home","home"),("app","app"),("blog","blog"),("faq","about")]:
             navigate(page,tab,screen)
             result=geometry(page)
             ok=result["overflow"]<=4
@@ -371,7 +371,7 @@ try:
         if width in [390]:
             navigate(page,"blog","blog");snap(page,"blog_mobile_390")
             navigate(page,"app","app");snap(page,"app_mobile_390")
-            navigate(page,"faq","faq");snap(page,"faq_mobile_390")
+            navigate(page,"faq","about");snap(page,"faq_mobile_390")
         if width<=920:
             navigate(page,"home","home")
             visible=page.locator("#mobileMenu").is_visible()
