@@ -2,14 +2,14 @@
 (function(){
  'use strict';
  const $=id=>document.getElementById(id);
- const views=['home','app','blog','how','faq','about'];
+ const views=['home','app','blog','data','ebooks','how','faq','about'];
  function currentHash(){
   try{return decodeURIComponent(location.hash.slice(1)).trim();}
   catch{return location.hash.slice(1);}
  }
  function screenFor(hash){
   if(hash==='blog'||hash==='blog-viet-bai'||hash.startsWith('blog/'))return 'blog';
-  if(hash==='how'||hash==='faq'||hash==='about')return hash;
+  if(['data','ebooks','how','faq','about'].includes(hash))return hash;
   if(!hash||hash==='home'||hash==='top')return 'home';
   const el=$(hash);
   if(hash==='qaRunStep'||hash==='app'||el?.closest('#app'))return 'app';
