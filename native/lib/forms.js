@@ -105,6 +105,7 @@ function publicPageLayout(items){
  const pages=[{header:null,questionCount:0}];
  const questionPages={};
  const choiceRoutes=[];
+ const questionRoutes={};
  let page=pages[0];
  for(const item of items){
   if(!Array.isArray(item)||item.length<4)continue;
@@ -128,11 +129,13 @@ function publicPageLayout(items){
   if(code===2||code===3){
    const options=Array.isArray(fields?.[0]?.[1])?fields[0][1]:[];
    choiceRoutes.push({pageIndex,options});
+   questionRoutes[String(item[0]??'')]=Object.fromEntries(options.filter(o=>Array.isArray(o)&&o[0]!=null).map(o=>[String(o[0]),o[2]??null]));
   }
  }
  const pageIds=pages.map(p=>p.header?.[0]);
  // Google uses -2 for the ordinary "continue to next section" action.
  const isDefaultNext=target=>target==null||target===0||target==='0'||target===-2||target==='-2';
+ const isSubmit=target=>target===-3||target==='-3'||target===-1||target==='-1';
  let navigationReason='';
  if(pages.length>50)navigationReason='too_many_pages';
  if(!pages.some(p=>p.questionCount))navigationReason='no_questions';
@@ -140,7 +143,7 @@ function publicPageLayout(items){
  // navigation, not branching. Earlier code blocked every non-null target.
  for(let i=0;i<pages.length;i++){
   const target=pages[i].header?.[5];
-  if(isDefaultNext(target))continue;
+  if(isDefaultNext(target)||isSubmit(target))continue;
   const expected=pageIds[i+1];
   const isNext=expected!=null&&String(target)===String(expected);
   // On the final section Google may encode the submission action as
@@ -155,7 +158,7 @@ function publicPageLayout(items){
   for(const option of options){
    if(!Array.isArray(option))continue;
    const target=option[2];
-   if(isDefaultNext(target))continue;
+   if(isDefaultNext(target)||isSubmit(target))continue;
    if(next!=null&&String(target)===String(next))continue;
    navigationReason='choice_jump';
   }
@@ -163,7 +166,9 @@ function publicPageLayout(items){
  return {pageCount:pages.length,
   pageHistory:pages.map((_,index)=>index).join(','),
   unsupportedNavigation:!!navigationReason,
-  navigationReason, pageById:questionPages};
+  navigationReason, pageById:questionPages,
+  navigation:{pageIds,sections:pages.map(p=>({id:p.header?.[0]??null,after:p.header?.[5]??null})),questionRoutes},
+  hasEarlySubmit:pages.some(p=>isSubmit(p.header?.[5]))||choiceRoutes.some(({options})=>options.some(o=>Array.isArray(o)&&isSubmit(o[2])))};
 }
 function parsePublicFormHtml(html,id,responderUri){
  if(typeof html!=='string'||html.length>4_000_000)throw new Error('Dữ liệu Google Form không hợp lệ.');
@@ -182,6 +187,7 @@ function parsePublicFormHtml(html,id,responderUri){
    acceptingResponses:accepts,collectsEmail:null,limitOneResponsePerUser:null,responseCount:null,
    questions,responderUri,pageCount:layout.pageCount,pageHistory:layout.pageHistory,
    unsupportedNavigation:layout.unsupportedNavigation,navigationReason:layout.navigationReason,
+   navigation:layout.navigation,hasEarlySubmit:layout.hasEarlySubmit,
    unsupportedCount:questions.filter(q=>!q.supported).length,
    supportedCount:questions.filter(q=>q.supported).length,accessMode:'public'};
 }
