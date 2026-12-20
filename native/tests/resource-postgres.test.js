@@ -1,0 +1,91 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const db=require('../lib/billing-db');
+const api=require('../lib/resources');
+const url=process.env.BILLING_TEST_DATABASE_URL;
+const ordinary={sub:'panda-reader',email:'reader@example.test',email_verified:true};
+const other={sub:'other-reader',email:'other@example.test',email_verified:true};
+const staff={sub:'admin-panda',email:'bennten008@gmail.com',email_verified:true};
+function uploadForm(kind,file,more={}){
+ return {kind,title:kind==='ebook'?'Tài liệu tự biên soạn':'Data khảo sát mô phỏng',summary:'Dành cho học tập và kiểm thử mô hình',
+  subject:'SPSS',methodology:'Cronbach EFA',materialKind:'synthetic',sampleSize:50,priceVnd:120000,
+  rightsStatement:'Tài liệu do chính mình biên soạn, có quyền đăng công khai.',fileName:kind==='ebook'?'book.pdf':'sample.csv',
+  sizeBytes:file.length,rightsConfirmed:true,...more};
+}
+test('Resource library uploads, moderation, paid dataset protection and enquiry (real PostgreSQL)',{
+ skip:!url&&'Requires disposable PostgreSQL',timeout:120000
+},async()=>{
+ const {Pool}=require('pg');
+ const schema='ps_res_uat_'+crypto.randomBytes(8).toString('hex'),owner=new Pool({connectionString:url});
+ const conn=new URL(url);conn.searchParams.set('options','-c search_path='+schema);
+ const pool=new Pool({connectionString:conn.toString(),max:4});
+ const oldNode=process.env.NODE_ENV,oldDB=process.env.DATABASE_URL;
+ let created=false;
+ try{
+  await owner.query('CREATE SCHEMA "'+schema+'"');created=true;
+  process.env.NODE_ENV='test';process.env.DATABASE_URL=conn.toString();
+  db.setTestAdapter(pool);
+  await api.ensureSchema();
+  const pdf=Buffer.from('%PDF-1.5\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n','ascii');
+  const submit=await api.beginUpload(ordinary,uploadForm('ebook',pdf));
+  assert.equal(submit.totalChunks,1);
+  assert.equal(submit.chunkBytes,600*1024);
+  await assert.rejects(()=>api.beginUpload(ordinary,uploadForm('dataset',pdf)),e=>e.status===403);
+  await assert.rejects(()=>api.uploadChunk(other,{id:submit.id,index:0,data:pdf.toString('base64')}),e=>e.status===404);
+  await api.uploadChunk(ordinary,{id:submit.id,index:0,data:pdf.toString('base64')});
+  await assert.rejects(()=>api.uploadChunk(ordinary,{id:submit.id,index:0,data:pdf.toString('base64')}),e=>e.status===409);
+  const done=await api.finishUpload(ordinary,{id:submit.id});
+  assert.equal(done.resource.status,'pending');
+  assert.equal((await api.list(ordinary,{kind:'ebook'})).resources.length,0);
+  assert.equal((await api.list(ordinary,{kind:'ebook',mine:true})).resources[0].status,'pending');
+  await assert.rejects(()=>api.downloadInfo(other,submit.id),e=>e.status===404);
+  assert.equal((await api.list(staff,{review:true})).resources.length,1);
+  await api.moderate(staff,{id:submit.id,status:'published'});
+  assert.equal((await api.list(other,{kind:'ebook'})).resources.length,1);
+  assert.equal((await api.downloadInfo(other,submit.id)).name,'book.pdf');
+  assert.equal(Buffer.compare(await api.downloadChunk(other,submit.id,0),pdf),0);
+  await assert.rejects(()=>api.downloadChunk(other,submit.id,9),e=>e.status===400);
+  await assert.rejects(()=>api.moderate(ordinary,{id:submit.id,status:'rejected'}),e=>e.status===403);
+  const data=Buffer.from('age,l1,l2\n20,4,5\n21,3,4\n','utf8');
+  const sale=await api.beginUpload(staff,uploadForm('dataset',data));
+  await api.uploadChunk(staff,{id:sale.id,index:0,data:data.toString('base64')});
+  await api.finishUpload(staff,{id:sale.id});
+  await api.moderate(staff,{id:sale.id,status:'published'});
+  const products=(await api.list(other,{kind:'dataset'})).resources;
+  assert.equal(products.length,1);
+  assert.equal(products[0].priceVnd,120000);
+  assert.equal(products[0].materialKind,'synthetic');
+  await assert.rejects(()=>api.downloadInfo(other,sale.id),e=>e.status===403);
+  assert.equal((await api.downloadInfo(staff,sale.id)).ext,'csv');
+  const order=await api.inquiry(ordinary,{kind:'buy',resourceId:sale.id,topic:'Mua data mẫu SPSS',details:'Đề nghị báo giá và phạm vi sử dụng',confirmed:true});
+  assert(order.requestId);
+  const custom=await api.inquiry(other,{kind:'custom',topic:'Dữ liệu theo mẫu',details:'Tự xây dựng dữ liệu mô phỏng cho bài thực hành',confirmed:true});
+  assert(custom.requestId);
+  assert.equal((await api.listInquiries(staff)).requests.length,2);
+  await assert.rejects(()=>api.listInquiries(other),e=>e.status===403);
+  await api.updateInquiry(staff,{id:order.requestId,status:'contacted'});
+  assert.equal((await api.myInquiries(ordinary)).requests[0].status,'contacted');
+  await assert.rejects(()=>api.updateInquiry(ordinary,{id:order.requestId,status:'fulfilled',confirmedFulfillment:true}),e=>e.status===403);
+  await assert.rejects(()=>api.updateInquiry(staff,{id:order.requestId,status:'fulfilled'}),e=>e.status===400);
+  await assert.rejects(()=>api.updateInquiry(staff,{id:custom.requestId,status:'fulfilled',confirmedFulfillment:true}),e=>e.status===404);
+  await api.updateInquiry(staff,{id:order.requestId,status:'fulfilled',confirmedFulfillment:true});
+  assert.equal((await api.myInquiries(ordinary)).requests[0].status,'fulfilled');
+  assert.equal((await api.downloadInfo(ordinary,sale.id)).ext,'csv');
+  assert.equal(Buffer.compare(await api.downloadChunk(ordinary,sale.id,0),data),0);
+  await assert.rejects(()=>api.downloadInfo(other,sale.id),e=>e.status===403);
+  const untrusted=await api.beginUpload(ordinary,uploadForm('ebook',Buffer.from('fake'),{fileName:'wrong.pdf',sizeBytes:4}));
+  await api.uploadChunk(ordinary,{id:untrusted.id,index:0,data:Buffer.from('fake').toString('base64')});
+  await assert.rejects(()=>api.finishUpload(ordinary,{id:untrusted.id}),e=>e.status===415);
+  assert.equal((await api.list(ordinary,{kind:'ebook'})).resources.length,1);
+  console.log('PASS: private uploads and moderation, download controls, licensed data enquiries');
+ }finally{
+  db.setTestAdapter(null);
+  if(oldNode===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=oldNode;
+  if(oldDB===undefined)delete process.env.DATABASE_URL;else process.env.DATABASE_URL=oldDB;
+  await pool.end().catch(()=>{});
+  if(created)await owner.query('DROP SCHEMA IF EXISTS "'+schema+'" CASCADE').catch(()=>{});
+  await owner.end().catch(()=>{});
+ }
+});

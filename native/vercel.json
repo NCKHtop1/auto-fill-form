@@ -51,6 +51,10 @@
     {
       "source": "/api/support-chat",
       "destination": "/api/billing?service=support"
+    },
+    {
+      "source": "/api/resources",
+      "destination": "/api/billing?service=resources"
     }
   ]
 }

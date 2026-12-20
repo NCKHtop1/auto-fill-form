@@ -25,6 +25,8 @@ jobs:
         run: node --check blog-data.js
       - name: PandaStudy admin live chat browser UAT (mocked; no personal data)
         run: .venv/bin/python tests/support_browser.py
+      - name: Data and Ebook library browser test
+        run: .venv/bin/python tests/resources_browser.py
       - name: Browser QA
         run: .venv/bin/python tests/smoke.py
       - name: PandaStudy native JavaScript and backend tests
@@ -42,6 +44,8 @@ jobs:
         run: .venv/bin/python tests/native_smoke.py
       - name: QA submission flow browser test (mocked; no Google writes)
         run: .venv/bin/python tests/qa_browser.py
+      - name: Early-submit branch browser QA (mocked; no Google writes)
+        run: .venv/bin/python tests/early_submit_browser.py
       - name: Mandatory login wall browser UAT (mocked; no external writes)
         run: .venv/bin/python tests/auth_gate_browser.py
       - name: Billing and admin browser UAT (mocked; no payments or emails)
@@ -92,3 +96,7 @@ jobs:
         env:
           BILLING_TEST_DATABASE_URL: postgresql://pandastudy_test:ephemeral_ci_password@localhost:5432/pandastudy_ci
         run: cd native && node --test tests/support-postgres.test.js
+      - name: Resources PostgreSQL access and moderation test
+        env:
+          BILLING_TEST_DATABASE_URL: postgresql://pandastudy_test:ephemeral_ci_password@localhost:5432/pandastudy_ci
+        run: cd native && node --test tests/resource-postgres.test.js

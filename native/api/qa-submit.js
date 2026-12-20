@@ -23,7 +23,7 @@ module.exports=async function handler(req,res){
   // forms.get may return 403, and it has no create-response method.
   const f=await forms.loadPublicForm(b.formUrl);
   if(!f.acceptingResponses)return fail(res,409,'Google Form chưa mở nhận phản hồi.');
-  if(!f.questions.length||f.questions.some(q=>!q.supported))
+  if(!f.questions.length||(!f.hasEarlySubmit&&f.questions.some(q=>!q.supported)))
    return fail(res,400,'Form có câu hỏi chưa hỗ trợ gửi hoặc chưa được xuất bản.');
   billingPhase=!!identity;
   const outcome=identity?await submitWithCredits({identity,form:f,answers:b.answers,operationId:b.operationId}):
