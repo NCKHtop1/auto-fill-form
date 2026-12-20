@@ -88,7 +88,7 @@ test('Unrecognized choice navigation is rejected (never bypass other sections)',
  const form=parse(items(300));
  assert.equal(form.unsupportedNavigation,true);
  assert.equal(form.navigationReason,'choice_jump');
- assert.throws(()=>qa.prepareFields(form,{101:'Không'}),/chuyển hướng|hỗ trợ/);
+ assert.throws(()=>qa.prepareFields(form,{101:'Không'}),/bỏ qua phần khác|chỉnh điều hướng/);
 });
 
 
