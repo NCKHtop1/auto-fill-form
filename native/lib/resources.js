@@ -1,0 +1,186 @@
+'use strict';
+const db=require('./billing-db');
+const support=require('./support-chat');
+const CHUNK_BYTES=600*1024,MAX_BYTES=12*1024*1024;
+let initialized=null;
+class ResourceError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code}}
+function fail(status,code,message){throw new ResourceError(status,code,message)}
+function userIdentity(u){return support.verified(u)}
+function admin(u){return support.isAdmin(u)}
+function requireAdmin(u){support.requireAdmin(u)}
+function string(v,max,required=true){
+ const s=(typeof v==='string'?v:'').replace(/[\u0000-\u0008\u000B-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+ if((required&&!s)||s.length>max)fail(400,'INVALID_TEXT','Thông tin trống hoặc quá dài.');
+ return s;
+}
+function ident(v){const s=String(v??'');if(!/^[1-9]\d{0,16}$/.test(s))fail(400,'INVALID_ID','Mã không hợp lệ.');return s}
+function fileName(v){const s=string(v,180).split(/[\\/]/).pop();if(!s||s.startsWith('.')||/[<>"\u0000-\u001f]/.test(s))fail(400,'INVALID_FILE','Tên tệp không hợp lệ.');return s}
+const exts={ebook:['pdf','epub'],dataset:['csv','tsv','xlsx','xls','sav','dta','json','zip']};
+function fileExt(kind,name){const ext=name.split('.').pop().toLowerCase();if(!exts[kind]?.includes(ext))fail(415,'FILE_TYPE','Chỉ nhận Ebook PDF/EPUB hoặc dữ liệu CSV/TSV/XLSX/XLS/SAV/DTA/JSON/ZIP.');return ext}
+function magicOK(ext,buf){
+ const first=buf.subarray(0,8);
+ if(ext==='pdf')return first.toString('ascii').startsWith('%PDF-');
+ if(['epub','xlsx','zip'].includes(ext))return first.subarray(0,4).equals(Buffer.from([80,75,3,4]));
+ if(ext==='xls')return first.equals(Buffer.from([208,207,17,224,161,177,26,225]));
+ if(ext==='sav')return first.toString('ascii').startsWith('$FL2')||first.toString('ascii').startsWith('$FL3');
+ if(ext==='json'){try{JSON.parse(buf.toString('utf8'));return true}catch{return false}}
+ return buf.length>0;
+}
+const schema=[
+ "CREATE TABLE IF NOT EXISTS ps_resources (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,kind VARCHAR(10) NOT NULL CHECK(kind IN ('ebook','dataset')),owner_sub VARCHAR(255) NOT NULL,owner_email VARCHAR(254) NOT NULL,title VARCHAR(160) NOT NULL,summary VARCHAR(1600) NOT NULL,subject VARCHAR(90) NOT NULL,methodology VARCHAR(220) NOT NULL DEFAULT '',sample_size INTEGER,material_kind VARCHAR(24) NOT NULL,rights_statement VARCHAR(400) NOT NULL,price_vnd INTEGER NOT NULL DEFAULT 0 CHECK(price_vnd BETWEEN 0 AND 50000000),file_name VARCHAR(180) NOT NULL,file_ext VARCHAR(12) NOT NULL,expected_bytes INTEGER NOT NULL CHECK(expected_bytes BETWEEN 1 AND 12582912),uploaded_bytes INTEGER NOT NULL DEFAULT 0,expected_chunks INTEGER NOT NULL CHECK(expected_chunks BETWEEN 1 AND 21),chunk_count INTEGER NOT NULL DEFAULT 0,status VARCHAR(12) NOT NULL DEFAULT 'uploading' CHECK(status IN ('uploading','pending','published','rejected','hidden')),review_note VARCHAR(500) NOT NULL DEFAULT '',created_at TIMESTAMPTZ NOT NULL DEFAULT now(),reviewed_at TIMESTAMPTZ)",
+ "CREATE INDEX IF NOT EXISTS ps_resources_public_idx ON ps_resources(kind,status,created_at DESC)",
+ "CREATE INDEX IF NOT EXISTS ps_resources_owner_idx ON ps_resources(owner_sub,created_at DESC)",
+ "CREATE TABLE IF NOT EXISTS ps_resource_chunks (resource_id BIGINT NOT NULL REFERENCES ps_resources(id) ON DELETE CASCADE,chunk_index INTEGER NOT NULL CHECK(chunk_index BETWEEN 0 AND 20),content BYTEA NOT NULL,PRIMARY KEY(resource_id,chunk_index))",
+ "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+ "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)"
+];
+async function ensureSchema(){
+ if(!initialized)initialized=db.transaction(async client=>{
+  await client.query('SELECT pg_advisory_xact_lock(426142,20261220)');
+  for(const statement of schema)await client.query(statement);
+ }).catch(e=>{initialized=null;throw e});
+ await initialized;
+}
+function present(r,privateData=false){
+ if(!r)return null;
+ const obj={id:String(r.id),kind:r.kind,title:r.title,summary:r.summary,subject:r.subject,
+  methodology:r.methodology,sampleSize:r.sample_size,materialKind:r.material_kind,
+  priceVnd:r.price_vnd,sizeBytes:r.expected_bytes,ext:r.file_ext,status:r.status,createdAt:r.created_at};
+ if(privateData)Object.assign(obj,{ownerEmail:r.owner_email,reviewNote:r.review_note||'',
+  fileName:r.file_name,uploadedBytes:r.uploaded_bytes,expectedChunks:r.expected_chunks,chunkCount:r.chunk_count});
+ return obj;
+}
+async function list(user,{kind,mine,review}={}){
+ const u=userIdentity(user),isAdmin=admin(u);
+ await ensureSchema();
+ if(kind&&kind!=='ebook'&&kind!=='dataset')fail(400,'KIND','Loại không hợp lệ.');
+ if(review&&!isAdmin)fail(403,'ADMIN_ONLY','Chỉ quản trị viên được duyệt.');
+ let sql,params;
+ if(review){sql="SELECT * FROM ps_resources WHERE status <> 'uploading'";params=[]}
+ else if(mine){sql="SELECT * FROM ps_resources WHERE owner_sub=$1";params=[u.sub]}
+ else {sql="SELECT * FROM ps_resources WHERE status='published'";params=[]}
+ if(kind){params.push(kind);sql+=' AND kind=$'+params.length}
+ sql+=' ORDER BY created_at DESC LIMIT '+(review?'100':'70');
+ const r=await db.query(sql,params);
+ return {resources:r.rows.map(x=>present(x,!!(mine||review)))};
+}
+async function beginUpload(user,data){
+ const u=userIdentity(user),staff=admin(u),kind=data?.kind;
+ if(!['dataset','ebook'].includes(kind))fail(400,'KIND','Loại không hợp lệ.');
+ if(kind==='dataset'&&!staff)fail(403,'ADMIN_ONLY','Chỉ quản trị viên đăng dữ liệu bán.');
+ if(data.rightsConfirmed!==true)fail(400,'RIGHTS','Bạn cần xác nhận có quyền công bố tài liệu.');
+ const title=string(data.title,160),summary=string(data.summary,1600),subject=string(data.subject,90);
+ const method=string(data.methodology,220,false),rights=string(data.rightsStatement,400);
+ const name=fileName(data.fileName),ext=fileExt(kind,name);
+ const size=Number(data.sizeBytes);
+ if(!Number.isSafeInteger(size)||size<1||size>MAX_BYTES)fail(413,'SIZE','Giới hạn mỗi tệp là 12 MB.');
+ const chunks=Math.ceil(size/CHUNK_BYTES);
+ let sample=null,price=0;
+ if(kind==='dataset'){
+  sample=data.sampleSize==null||data.sampleSize===''?null:Number(data.sampleSize);
+  if(sample!==null&&(!Number.isSafeInteger(sample)||sample<1||sample>1000000))fail(400,'SAMPLE','Cỡ mẫu không hợp lệ.');
+  price=Number(data.priceVnd);
+  if(!Number.isSafeInteger(price)||price<0||price>50000000)fail(400,'PRICE','Giá không hợp lệ.');
+ }
+ const material=kind==='ebook'?'educational':data.materialKind;
+ if(kind==='dataset'&&!['synthetic','licensed','public'].includes(material))
+  fail(400,'SOURCE','Phải khai báo dữ liệu mô phỏng, có phép hoặc công khai.');
+ await ensureSchema();
+ return db.transaction(async client=>{
+  const usage=await client.query("SELECT count(*)::integer AS n,COALESCE(sum(expected_bytes),0)::bigint AS bytes FROM ps_resources WHERE owner_sub=$1 AND created_at>now()-interval '24 hours'",[u.sub]);
+  if(usage.rows[0].n>=(staff?12:3)||Number(usage.rows[0].bytes)+size>(staff?120*1024*1024:24*1024*1024))fail(429,'UPLOAD_LIMIT','Bạn đã đạt giới hạn upload trong 24 giờ.');
+  const sql='INSERT INTO ps_resources(kind,owner_sub,owner_email,title,summary,subject,methodology,sample_size,material_kind,rights_statement,price_vnd,file_name,file_ext,expected_bytes,expected_chunks) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id';
+  const r=await client.query(sql,[kind,u.sub,u.email,title,summary,subject,method,sample,material,rights,price,name,ext,size,chunks]);
+  return {id:String(r.rows[0].id),chunkBytes:CHUNK_BYTES,totalChunks:chunks};
+ });
+}
+function decode(data){
+ if(typeof data!=='string'||data.length>CHUNK_BYTES*4/3+8||!/^[A-Za-z0-9+/]+={0,2}$/.test(data)||data.length%4!==0)
+  fail(400,'INVALID_CHUNK','Dữ liệu tải lên không hợp lệ.');
+ const b=Buffer.from(data,'base64');
+ if(!b.length||b.length>CHUNK_BYTES||b.toString('base64')!==data)fail(400,'INVALID_CHUNK','Phần tệp quá lớn hoặc sai mã hóa.');
+ return b;
+}
+async function uploadChunk(user,data){
+ const u=userIdentity(user),id=ident(data.id),index=Number(data.index),buf=decode(data.data);
+ if(!Number.isSafeInteger(index)||index<0||index>=21)fail(400,'CHUNK','Số phần tệp không hợp lệ.');
+ await ensureSchema();
+ return db.transaction(async client=>{
+  const res=await client.query('SELECT owner_sub,status,expected_bytes,uploaded_bytes,expected_chunks,chunk_count FROM ps_resources WHERE id=$1 FOR UPDATE',[id]);
+  const r=res.rows[0];if(!r||r.owner_sub!==u.sub)fail(404,'NOT_FOUND','Tệp không thuộc tài khoản.');
+  if(r.status!=='uploading'||index!==r.chunk_count||index>=r.expected_chunks)fail(409,'UPLOAD_STATE','Phần tệp sai thứ tự hoặc đã hoàn tất.');
+  if(r.uploaded_bytes+buf.length>r.expected_bytes)fail(413,'UPLOAD_SIZE','Tệp vượt dung lượng khai báo.');
+  await client.query('INSERT INTO ps_resource_chunks(resource_id,chunk_index,content) VALUES($1,$2,$3)',[id,index,buf]);
+  await client.query('UPDATE ps_resources SET uploaded_bytes=uploaded_bytes+$1,chunk_count=chunk_count+1 WHERE id=$2',[buf.length,id]);
+  return {id,received:index+1,total:r.expected_chunks};
+ });
+}
+async function finishUpload(user,data){
+ const u=userIdentity(user),id=ident(data.id);await ensureSchema();
+ return db.transaction(async client=>{
+  const x=await client.query('SELECT * FROM ps_resources WHERE id=$1 FOR UPDATE',[id]);
+  const r=x.rows[0];if(!r||r.owner_sub!==u.sub)fail(404,'NOT_FOUND','Tệp không thuộc tài khoản.');
+  if(r.status!=='uploading')fail(409,'UPLOAD_STATE','Tệp đã hoàn tất.');
+  if(r.uploaded_bytes!==r.expected_bytes||r.chunk_count!==r.expected_chunks)fail(409,'INCOMPLETE','Thiếu một phần tệp.');
+  const chunks=await client.query('SELECT content FROM ps_resource_chunks WHERE resource_id=$1 ORDER BY chunk_index',[id]);
+  if(chunks.rows.length!==r.expected_chunks)fail(409,'INCOMPLETE','Thiếu một phần tệp.');
+  const buf=Buffer.concat(chunks.rows.map(row=>Buffer.from(row.content)));
+  if(buf.length!==r.expected_bytes||!magicOK(r.file_ext,buf))fail(415,'CONTENT','Nội dung không khớp định dạng tệp.');
+  const out=await client.query("UPDATE ps_resources SET status='pending' WHERE id=$1 RETURNING *",[id]);
+  return {resource:present(out.rows[0],true)};
+ });
+}
+async function moderate(user,data){
+ requireAdmin(user);await ensureSchema();
+ if(!['published','rejected','hidden'].includes(data.status))fail(400,'STATUS','Trạng thái không hợp lệ.');
+ const note=string(data.note||'',500,false),id=ident(data.id);
+ const r=await db.query("UPDATE ps_resources SET status=$1,review_note=$2,reviewed_at=now() WHERE id=$3 AND status<>'uploading' RETURNING *",[data.status,note,id]);
+ if(!r.rowCount)fail(404,'NOT_FOUND','Không có tệp hoàn chỉnh.');
+ return {resource:present(r.rows[0],true)};
+}
+async function getOwnedOrPublic(user,id){
+ const u=userIdentity(user);await ensureSchema();
+ const x=await db.query('SELECT * FROM ps_resources WHERE id=$1',[ident(id)]);
+ const r=x.rows[0];if(!r||r.status!=='published'&&r.owner_sub!==u.sub&&!admin(u))fail(404,'NOT_FOUND','Tài liệu chưa công bố hoặc bạn không có quyền.');
+ if(r.status==='uploading')fail(409,'UPLOAD_STATE','Tệp chưa hoàn tất.');
+ return r;
+}
+async function downloadInfo(user,id){
+ const r=await getOwnedOrPublic(user,id);
+ return {name:r.file_name,bytes:r.expected_bytes,chunks:r.expected_chunks,ext:r.file_ext};
+}
+async function downloadChunk(user,id,index){
+ const r=await getOwnedOrPublic(user,id),i=Number(index);
+ if(!Number.isSafeInteger(i)||i<0||i>=r.expected_chunks)fail(400,'CHUNK','Số phần tệp không hợp lệ.');
+ const rows=await db.query('SELECT content FROM ps_resource_chunks WHERE resource_id=$1 AND chunk_index=$2',[r.id,i]);
+ if(!rows.rowCount)fail(404,'NOT_FOUND','Không tìm thấy phần tệp.');
+ return Buffer.from(rows.rows[0].content);
+}
+async function inquiry(user,data){
+ const u=userIdentity(user),kind=data.kind==='buy'?'buy':'custom';
+ if(data.confirmed!==true)fail(400,'CONSENT','Đây chỉ là yêu cầu tư vấn, cần xác nhận trước khi gửi.');
+ const topic=string(data.topic,180),details=string(data.details,2500),resourceId=kind==='buy'?ident(data.resourceId):null;
+ await ensureSchema();
+ return db.transaction(async client=>{
+  const rate=await client.query("SELECT count(*)::integer AS n FROM ps_resource_requests WHERE requester_sub=$1 AND created_at>now()-interval '1 day'",[u.sub]);
+  if(rate.rows[0].n>=5)fail(429,'RATE_LIMIT','Bạn đã gửi quá nhiều yêu cầu hôm nay.');
+  if(resourceId){const r=await client.query("SELECT 1 FROM ps_resources WHERE id=$1 AND kind='dataset' AND status='published'",[resourceId]);if(!r.rowCount)fail(404,'NOT_FOUND','Sản phẩm không có sẵn.');}
+  const r=await client.query('INSERT INTO ps_resource_requests(requester_sub,requester_email,resource_id,kind,topic,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[u.sub,u.email,resourceId,kind,topic,details]);
+  return {requestId:String(r.rows[0].id),message:'Đã gửi yêu cầu, chưa phát sinh thanh toán. Quản trị viên sẽ liên hệ qua email Google.'};
+ });
+}
+async function listInquiries(user){
+ requireAdmin(user);await ensureSchema();
+ const r=await db.query('SELECT id,requester_email,resource_id,kind,topic,details,status,created_at FROM ps_resource_requests ORDER BY created_at DESC LIMIT 80');
+ return {requests:r.rows.map(x=>({...x,id:String(x.id),resource_id:x.resource_id==null?null:String(x.resource_id)}))};
+}
+async function updateInquiry(user,data){
+ requireAdmin(user);await ensureSchema();
+ if(!['new','contacted','closed'].includes(data.status))fail(400,'STATUS','Trạng thái không hợp lệ.');
+ const r=await db.query('UPDATE ps_resource_requests SET status=$1 WHERE id=$2 RETURNING id,status',[data.status,ident(data.id)]);
+ if(!r.rowCount)fail(404,'NOT_FOUND','Không tìm thấy yêu cầu.');
+ return {id:String(r.rows[0].id),status:r.rows[0].status};
+}
+module.exports={ResourceError,CHUNK_BYTES,MAX_BYTES,ensureSchema,admin,userIdentity,magicOK,
+ list,beginUpload,uploadChunk,finishUpload,moderate,downloadInfo,downloadChunk,
+ inquiry,listInquiries,updateInquiry};
