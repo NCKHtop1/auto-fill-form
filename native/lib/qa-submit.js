@@ -30,7 +30,7 @@ function responseUrl(responderUri) {
   return url.toString();
 }
 
-function isSubmitTarget(value){return value===-3||value==='-3'||value===-1||value==='-1'}
+function isSubmitTarget(value){return value===-3||value==='-3'}
 function isNextTarget(value){return value==null||value===0||value==='0'||value===-2||value==='-2'}
 function plannedPath(form,answers){
  const questions=Array.isArray(form?.questions)?form.questions:[];
