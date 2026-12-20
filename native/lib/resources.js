@@ -31,7 +31,7 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS ps_resources_public_idx ON ps_resources(kind,status,created_at DESC)",
  "CREATE INDEX IF NOT EXISTS ps_resources_owner_idx ON ps_resources(owner_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_resource_chunks (resource_id BIGINT NOT NULL REFERENCES ps_resources(id) ON DELETE CASCADE,chunk_index INTEGER NOT NULL CHECK(chunk_index BETWEEN 0 AND 20),content BYTEA NOT NULL,PRIMARY KEY(resource_id,chunk_index))",
- "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+ "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','fulfilled','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
  "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)"
 ];
 async function ensureSchema(){
@@ -143,8 +143,10 @@ async function getOwnedOrPublic(user,id){
  const x=await db.query('SELECT * FROM ps_resources WHERE id=$1',[ident(id)]);
  const r=x.rows[0];if(!r||r.status!=='published'&&r.owner_sub!==u.sub&&!admin(u))fail(404,'NOT_FOUND','Tài liệu chưa công bố hoặc bạn không có quyền.');
  if(r.status==='uploading')fail(409,'UPLOAD_STATE','Tệp chưa hoàn tất.');
- if(r.kind==='dataset'&&r.price_vnd>0&&r.owner_sub!==u.sub&&!admin(u))
-  fail(403,'ORDER_REQUIRED','Bộ dữ liệu có phí chỉ được quản trị viên bàn giao sau khi xác nhận đơn hàng; chưa được tải tự do.');
+ if(r.kind==='dataset'&&r.price_vnd>0&&r.owner_sub!==u.sub&&!admin(u)){
+  const approval=await db.query("SELECT 1 FROM ps_resource_requests WHERE resource_id=$1 AND requester_sub=$2 AND kind='buy' AND status='fulfilled' LIMIT 1",[r.id,u.sub]);
+  if(!approval.rowCount)fail(403,'ORDER_REQUIRED','Dữ liệu có phí chỉ tải được sau khi quản trị viên xác nhận đã giao hàng.');
+ }
  return r;
 }
 async function downloadInfo(user,id){
@@ -176,13 +178,23 @@ async function listInquiries(user){
  const r=await db.query('SELECT id,requester_email,resource_id,kind,topic,details,status,created_at FROM ps_resource_requests ORDER BY created_at DESC LIMIT 80');
  return {requests:r.rows.map(x=>({...x,id:String(x.id),resource_id:x.resource_id==null?null:String(x.resource_id)}))};
 }
+async function myInquiries(user){
+ const u=userIdentity(user);await ensureSchema();
+ const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC LIMIT 50",[u.sub]);
+ return {requests:r.rows.map(x=>({id:String(x.id),kind:x.kind,topic:x.topic,status:x.status,
+   createdAt:x.created_at,resourceId:x.resource_id==null?null:String(x.resource_id),
+   resourceTitle:x.resource_title,priceVnd:x.price_vnd}))};
+}
 async function updateInquiry(user,data){
  requireAdmin(user);await ensureSchema();
- if(!['new','contacted','closed'].includes(data.status))fail(400,'STATUS','Trạng thái không hợp lệ.');
- const r=await db.query('UPDATE ps_resource_requests SET status=$1 WHERE id=$2 RETURNING id,status',[data.status,ident(data.id)]);
- if(!r.rowCount)fail(404,'NOT_FOUND','Không tìm thấy yêu cầu.');
+ if(!['new','contacted','fulfilled','closed'].includes(data.status))fail(400,'STATUS','Trạng thái không hợp lệ.');
+ if(data.status==='fulfilled'&&data.confirmedFulfillment!==true)
+  fail(400,'FULFILL_CONFIRM','Quản trị viên phải xác nhận đã kiểm tra giao dịch trước khi mở tải cho người mua.');
+ const id=ident(data.id);
+ const r=await db.query("UPDATE ps_resource_requests SET status=$1 WHERE id=$2 AND ($1 <> 'fulfilled' OR (kind='buy' AND resource_id IS NOT NULL)) RETURNING id,status",[data.status,id]);
+ if(!r.rowCount)fail(404,'NOT_FOUND','Không tìm thấy yêu cầu hợp lệ.');
  return {id:String(r.rows[0].id),status:r.rows[0].status};
 }
 module.exports={ResourceError,CHUNK_BYTES,MAX_BYTES,ensureSchema,admin,userIdentity,magicOK,
  list,beginUpload,uploadChunk,finishUpload,moderate,downloadInfo,downloadChunk,
- inquiry,listInquiries,updateInquiry};
+ inquiry,listInquiries,myInquiries,updateInquiry};
