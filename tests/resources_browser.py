@@ -109,6 +109,12 @@ try:
   userctx,user,ue=setup(browser,"user",430)
   assert user.locator("#psDataGrid .ps-resource-card").count()==1
   assert user.get_by_role("heading",name="Dữ liệu mẫu có sẵn & dịch vụ theo yêu cầu").is_visible()
+  demo=user.get_by_role("link",name="Tải miễn phí bộ dữ liệu mẫu CSV (120 dòng)")
+  assert demo.is_visible()
+  demo_resp=user.request.get(base+demo.get_attribute("href"))
+  assert demo_resp.status==200
+  assert len(demo_resp.text().splitlines())==121
+  assert "DV1,DV2" in demo_resp.text()
   user.get_by_role("button",name="Yêu cầu mua bộ dữ liệu").click()
   assert user.locator("#psDataInquiryForm input[name=topic]").input_value()=="Mô phỏng Likert SPSS"
   user.locator("#psDataInquiryForm textarea[name=details]").fill("Xin báo giá và quyền sử dụng cho bài học.")
