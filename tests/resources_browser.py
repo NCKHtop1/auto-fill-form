@@ -88,6 +88,8 @@ def setup(browser,role,width=430):
    response.update({"requestId":str(len(inquiries)),"message":"Đã gửi yêu cầu, chưa phát sinh thanh toán."})
   elif action=="inquiries":
    response["requests"]=inquiries if role=="admin" else []
+  elif action=="myInquiries":
+   response["requests"]=[{"id":r["id"],"topic":r["topic"],"kind":r["kind"],"status":r["status"],"resourceId":r.get("resource_id"),"resourceTitle":r["topic"]} for r in inquiries if r["requester_email"]==email]
   elif action=="inquiryStatus":
    for r in inquiries:
     if r["id"]==obj["id"]:r["status"]=obj["status"]
