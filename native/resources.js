@@ -6,28 +6,29 @@ function create(sectionId,heading){
  const node=document.createElement('section');node.id=sectionId;node.className='section-block hidden ps-market';node.setAttribute('aria-label',heading);
  return node;
 }
-const data=create('data','Gian hàng dữ liệu mẫu'),ebooks=create('ebooks','Thư viện Ebook PandaStudy');
+const data=create('data','Gian hàng dữ liệu mẫu'),ebooks=create('ebooks','Video và Ebook PandaStudy');
 data.innerHTML=[
- '<div class="ps-market-hero"><span class="ps-market-eyebrow">PANDASTUDY · DATA STORE</span>',
- '<h2>Dữ liệu mẫu có sẵn & dịch vụ theo yêu cầu</h2>',
- '<p>Khám phá bộ dữ liệu thực hành SPSS, AMOS, SmartPLS với giá niêm yết rõ ràng, tệp CSV có thể bàn giao. ', 
- 'Mọi bộ dữ liệu mô phỏng đều được ghi nhãn; không được dùng như phản hồi khảo sát thực tế.</p>',
- '<div class="ps-market-guide"><span>SPSS · Cronbach · EFA · Hồi quy</span><span>AMOS · CFA · SEM</span>',
- '<span>SmartPLS · PLS-SEM</span><span>150K – 450K / bộ</span><span>Dữ liệu mô phỏng / được phép chia sẻ</span></div></div>',
- '<div class="ps-resource-toolbar"><h3>Dữ liệu thực hành có sẵn · 150.000–450.000đ</h3>',
+ '<div id="psCatalog"><div class="ps-market-hero"><h2>Data có sẵn</h2>',
+ '<p>Xem mô hình và 3 dòng mẫu trước khi mua. Dữ liệu mô phỏng dùng để luyện tập, không thay thế khảo sát thật.</p>',
+ '<a href="/samples/pandastudy_spss_demo_synthetic.csv" download>Tải miễn phí bộ dữ liệu mẫu CSV (120 dòng)</a></div>',
+ '<div class="ps-resource-toolbar"><input type="search" id="psSearch" aria-label="Tìm bộ dữ liệu" placeholder="Tìm đề tài, cỡ mẫu, EFA, hồi quy…">',
  '<select id="psDataFilter" aria-label="Lọc dữ liệu"><option value="">Tất cả</option><option>SPSS</option>',
- '<option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></div>',
+ '<option>Stata</option><option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></div>',
  '<div id="psDataGrid" class="ps-resource-grid" aria-live="polite"></div>',
- '<div class="ps-market-panel"><h3>Thử trước một bộ dữ liệu mẫu miễn phí</h3>',
- '<p><strong>PandaStudy Synthetic SPSS Demo</strong> — tệp CSV gồm 120 dòng quan sát giả lập, 10 biến Likert DV/TH/HL và nhóm đối tượng để luyện ghép cột, thống kê mô tả, EFA và hồi quy. <strong>Đây là dữ liệu hoàn toàn mô phỏng, không phải phản hồi khảo sát thực tế và không dùng làm bằng chứng nghiên cứu.</strong></p>',
- '<a class="ps-resource-demo-link" href="/samples/pandastudy_spss_demo_synthetic.csv" download="pandastudy_spss_demo_synthetic.csv">Tải miễn phí bộ dữ liệu mẫu CSV (120 dòng)</a></div>',
+ '</div>',
+ '<div id="psInstall" class="ps-market-panel" hidden><h2>Hỗ trợ cài phần mềm</h2>',
+ '<p>Chọn phần mềm và hệ điều hành. PandaStudy sẽ kiểm tra khả năng tương thích và báo phí qua email. Bạn cần có giấy phép hợp lệ hoặc dùng bản thử nghiệm chính thức.</p>',
+ '<form id="psInstallForm" class="ps-market-form"><label>Phần mềm<select name="program"><option>SPSS</option><option>Stata</option><option>AMOS</option><option>SmartPLS</option><option>EViews</option></select></label>',
+ '<label>Hệ điều hành<select name="os"><option>Windows 11</option><option>Windows 10</option><option>macOS</option><option>Khác</option></select></label>',
+ '<label class="ps-wide">Phiên bản cần cài hoặc lỗi đang gặp<textarea name="notes" maxlength="1500" placeholder="Ví dụ: Trường cấp SPSS 29, mình cần hỗ trợ kích hoạt. Không gửi mật khẩu hay mã bản quyền."></textarea></label>',
+ '<button>Gửi yêu cầu hỗ trợ</button></form><p id="psInstallStatus" role="status"></p></div>',
  '<div class="ps-market-panel" id="psDataOrder">',
  '<h3>Đặt bộ dữ liệu theo đề bài</h3>',
  '<p>Hãy mô tả số lượng mẫu, biến, phương pháp phân tích và định dạng mong muốn. ',
  'Quản trị viên sẽ trao đổi báo giá riêng; biểu mẫu này <strong>không thu tiền</strong> và không trừ phiếu Google Form.</p>',
  '<form class="ps-market-form" id="psDataInquiryForm">',
  '<label>Chủ đề / tên mô hình <input name="topic" maxlength="180" required placeholder="Ví dụ: Mô hình chất lượng dịch vụ"></label>',
- '<label>Phần mềm / phương pháp <select name="method"><option>SPSS</option><option>AMOS</option>',
+ '<label>Phần mềm / phương pháp <select name="method"><option>SPSS</option><option>Stata</option><option>AMOS</option>',
  '<option>SmartPLS</option><option>Excel / CSV</option><option>Khác</option></select></label>',
  '<label class="ps-wide">Yêu cầu chi tiết <textarea name="details" maxlength="2300" required placeholder="Mục tiêu học tập, biến quan sát, cỡ mẫu mong muốn, định dạng và thời hạn..."></textarea></label>',
  '<label class="ps-check ps-wide"><input type="checkbox" name="confirmed" required> ',
@@ -40,7 +41,7 @@ data.innerHTML=[
  ' Giá là giá bộ dữ liệu, không liên quan số phiếu PandaStudy.</p>',
  '<form class="ps-market-form" id="psDataUploadForm">',
  '<label>Tên bộ dữ liệu <input name="title" maxlength="160" required></label>',
- '<label>Phần mềm <select name="subject"><option>SPSS</option><option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></label>',
+ '<label>Phần mềm <select name="subject"><option>SPSS</option><option>Stata</option><option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></label>',
  '<label>Phương pháp / mô hình <input name="methodology" maxlength="220" placeholder="Cronbach, EFA, CFA, SEM..."></label>',
  '<label>Cỡ mẫu <input name="sampleSize" type="number" min="1" max="1000000"></label>',
  '<label>Nguồn gốc <select name="materialKind" required><option value="synthetic">Dữ liệu mô phỏng</option>',
@@ -56,30 +57,26 @@ data.innerHTML=[
  '<p id="psDataUploadStatus" class="ps-resource-status" role="status"></p></div>'
 ].join('');
 ebooks.innerHTML=[
- '<div class="ps-market-hero"><span class="ps-market-eyebrow">PANDASTUDY · EBOOK LIBRARY</span>',
- '<h2>Ebook PandaStudy</h2>',
- '<p>Sách thực hành do PandaStudy biên soạn. Chọn sách, chuyển khoản theo mã đơn và gửi biên lai qua email. Sau khi xác nhận, bạn có thể tải lại sách trong Đơn hàng của tôi.</p>',
- '<div class="ps-market-guide"><span>PDF · EPUB</span><span>Nhận qua email hoặc tải trực tiếp</span></div></div>',
- '<div class="ps-resource-toolbar"><h3>Tủ sách thực hành</h3><button id="psReloadEbooks" class="ps-secondary" type="button">Làm mới</button></div>',
+ '<div class="ps-resource-toolbar"><h2 id="psShelfTitle">Ebook</h2><button id="psReloadEbooks" class="ps-secondary" type="button">Làm mới</button></div>',
  '<div id="psEbookGrid" class="ps-resource-grid" aria-live="polite"></div>',
  '<div class="ps-market-panel" id="psEbookUploadPanel" hidden>',
- '<h3>Quản trị viên · Đăng bán Ebook</h3>',
+ '<h3>Quản trị viên · Đăng bán Ebook hoặc video</h3>',
  '<p>Nhập giá bán, tải tệp rồi duyệt đăng ở cuối trang. Giá 0 đồng cho phép tải miễn phí.</p>',
  '<form class="ps-market-form" id="psEbookUploadForm">',
  '<label>Giá bán (VNĐ)<input name="priceVnd" type="number" min="0" max="50000000" step="1000" placeholder="Nhập giá" required></label>',
- '<label>Tên Ebook <input name="title" required maxlength="160"></label>',
- '<label>Chủ đề <select name="subject"><option>SPSS</option><option>AMOS</option><option>SmartPLS</option>',
+ '<label>Tên tài liệu <input name="title" required maxlength="160"></label>',
+ '<label>Chủ đề <select name="subject"><option>SPSS</option><option>Stata</option><option>AMOS</option><option>SmartPLS</option>',
  '<option>Excel / Phân tích dữ liệu</option><option>Nghiên cứu khoa học</option><option>Khác</option></select></label>',
  '<label class="ps-wide">Giới thiệu nội dung <textarea name="summary" maxlength="1600" required></textarea></label>',
  '<label class="ps-wide">Tác giả / nguồn / giấy phép chia sẻ <input name="rightsStatement" maxlength="400" required placeholder="Tên tác giả và quyền chia sẻ..."></label>',
- '<label class="ps-wide">Tệp Ebook (PDF/EPUB, tối đa 12 MB)<input name="file" type="file" accept=".pdf,.epub" required></label>',
+ '<label class="ps-wide">Tệp PDF, EPUB hoặc video MP4 (tối đa 12 MB)<input name="file" type="file" accept=".pdf,.epub,.mp4" required></label>',
  '<label class="ps-check ps-wide"><input type="checkbox" name="rightsConfirmed" required><span>Tôi có quyền chia sẻ hợp pháp tài liệu,',
  ' không tải nội dung vi phạm bản quyền và đồng ý để PandaStudy kiểm duyệt trước khi đăng.</span></label>',
- '<button type="submit">Gửi Ebook xét duyệt</button></form>',
+ '<button type="submit">Gửi duyệt</button></form>',
  '<p id="psEbookUploadStatus" class="ps-resource-status" role="status"></p></div>',
- '<div class="ps-market-panel" id="psMinePanel" hidden><h3>Ebook của tôi</h3><div id="psMyEbooks"></div></div>',
+ '<div class="ps-market-panel" id="psMinePanel" hidden><h3>Tài liệu của tôi</h3><div id="psMyEbooks"></div></div>',
  '<div class="ps-market-panel" id="psLibraryAdmin" hidden><h3>Quản trị viên · Duyệt tài liệu</h3>',
- '<div id="psPendingResources"></div><h3 style="margin-top:24px">Quản lý đơn hàng · Ebook và data</h3>',
+ '<div id="psPendingResources"></div><h3 style="margin-top:24px">Quản lý đơn hàng · Ebook, video và data</h3>',
  '<div id="psResourceInquiries"></div></div>'
 ].join('');
 blog.after(data,ebooks);
@@ -102,30 +99,91 @@ async function api(action,{method='GET',params={},body}={}){
 let isAdmin=false,datasets=[],bookList=[],loading=false;
 function badge(text){return node('span','',text)}
 function empty(place,message){place.replaceChildren(node('div','ps-resource-empty',message))}
+const models={
+ 'ps-spss-online-shopping-v1':['SPSS 01',['Chất lượng','Giá trị','Niềm tin'],'Ý định mua','Yếu tố nào gắn với ý định mua hàng online?'],
+ 'ps-spss-service-satisfaction-v1':['SPSS 02',['Cơ sở vật chất','Đáp ứng','Tin cậy'],'Hài lòng → Tiếp tục sử dụng','Khách hàng hài lòng hơn có muốn quay lại?'],
+ 'ps-smartpls-education-ai-v1':['PLS 01',['Hữu ích','Dễ sử dụng','Thái độ'],'Ý định → Sử dụng','Điều gì khiến sinh viên muốn sử dụng AI để học?'],
+ 'ps-amos-brand-experience-v1':['AMOS 01',['Hình ảnh','Nhận biết','Cảm xúc'],'Hài lòng → Trung thành','Trải nghiệm thương hiệu có liên quan đến lòng trung thành?']
+};
+function diagram(model){
+ const box=node('div','ps-model');
+ const left=node('div','ps-factors');
+ model[1].forEach(t=>left.append(node('span','',t)));
+ box.append(left,node('span','ps-arrow','→'),node('strong','',model[2]));
+ box.setAttribute('aria-label','Mô hình gợi ý để thực hành');
+ return box;
+}
+const detail=node('dialog','ps-detail');
+detail.setAttribute('aria-labelledby','psDetailTitle');
+document.body.append(detail);
+detail.addEventListener('click',e=>{if(e.target===detail)detail.close()});
+function showDetails(item,model,btn){
+ const panel=node('div','ps-detail-body'),title=node('h2','',item.title);
+ title.id='psDetailTitle';
+ const close=node('button','ps-secondary','Đóng ×');close.onclick=()=>detail.close();
+ panel.append(close,title,node('p','',item.summary));
+ if(model){
+  panel.append(node('h3','','Mô hình gợi ý'),diagram(model),node('p','','Đây là giả thuyết để luyện tập. Hãy tự kiểm định trên dữ liệu mô phỏng.'));
+  if(item.groups){
+   const keys=node('div','ps-resource-tags');
+   item.groups.forEach(([key,n],i)=>keys.append(badge(key+'1–'+key+n+' · '+[...model[1],...model[2].split(' → ')][i])));
+   panel.append(keys);
+  }
+ }
+ if(item.preview?.length){
+  const wrap=node('div','ps-table-scroll'),table=node('table');
+  item.preview.forEach((row,i)=>{
+   const tr=node('tr');row.forEach(v=>tr.append(node(i?'td':'th','',v)));table.append(tr);
+  });
+  wrap.append(table);
+  panel.append(node('h3','','Xem trước 3 dòng trong tệp CSV'),wrap,node('small','','Cuộn ngang để xem các cột. Các biến quan sát dùng thang Likert 1–5.'));
+ }
+ panel.append(node('h3','','Bạn nhận được gì?'),node('p','','01 tệp '+item.ext.toUpperCase()+' · '+humanSize(item.sizeBytes)+(item.methodology?' · '+item.methodology:'')));
+ if(item.priceVnd)panel.append(node('p','','Tạo đơn, chuyển khoản đúng mã và gửi biên lai qua email. Sau khi PandaStudy xác nhận, bạn có thể tải tệp trong Đơn hàng của tôi.'));
+ const buy=node('button','',btn.textContent+' · '+(item.priceVnd?money(item.priceVnd):'Miễn phí'));
+ buy.onclick=()=>{detail.close();btn.click()};panel.append(buy);
+ detail.replaceChildren(panel);detail.showModal();detail.scrollTop=0;
+}
 function resourceCard(item){
  const card=node('article','ps-resource-card');
- const tags=node('div','ps-resource-tags');
- tags.append(badge(item.subject),badge(item.ext.toUpperCase()));
+ const tags=node('div','ps-resource-tags'),model=models[item.catalogKey];
+ const video=item.ext==='mp4';
+ tags.append(badge(model?.[0]||item.subject),badge(item.ext.toUpperCase()));
+ card.dataset.subject=item.subject;
  if(item.kind==='dataset')tags.append(badge(item.materialKind==='synthetic'?'Dữ liệu mô phỏng':item.materialKind==='public'?'Dữ liệu công khai':'Được phép phân phối'));
- card.append(tags,node('h4','',item.title),node('p','',item.summary));
- if(item.methodology)card.append(node('p','ps-resource-meta','Phương pháp: '+item.methodology));
- if(item.sampleSize)card.append(node('p','ps-resource-meta','Cỡ mẫu: '+Number(item.sampleSize).toLocaleString('vi-VN')));
- card.append(node('p','ps-resource-meta',humanSize(item.sizeBytes)));
+ card.append(tags,node('h4','',model?item.title.split(' · ').pop().split(' (')[0]:item.title));
+ if(model){
+  const count=item.groups?.reduce((n,g)=>n+g[1],0);
+  card.append(node('p','ps-question',model[3]),diagram(model),node('p','ps-count',item.sampleSize+' mẫu'+(count?'   ·   '+count+' biến quan sát':'')+'   ·   Likert 1–5'));
+ }else{
+  card.append(node('p','',item.summary));
+  if(item.sampleSize)card.append(node('p','ps-resource-meta',item.sampleSize+' mẫu'));
+ }
+ if(item.methodology)card.append(node('p','ps-resource-meta',item.methodology));
  card.append(node('p','ps-resource-price',item.priceVnd>0?money(item.priceVnd):'Miễn phí'));
- const btn=node('button','',item.priceVnd>0?(item.kind==='ebook'?'Mua Ebook':'Mua bộ dữ liệu'):(item.kind==='ebook'?'Tải Ebook':'Tải dữ liệu mẫu'));
+ const buttons=node('div','ps-buy-row');
+ const btn=node('button','',item.priceVnd>0?(video?'Mua video':item.kind==='ebook'?'Mua Ebook':'Mua bộ dữ liệu'):(video?'Tải video':item.kind==='ebook'?'Tải Ebook':'Tải dữ liệu mẫu'));
  btn.type='button';btn.onclick=()=>item.priceVnd>0?checkout(item,btn):download(item);
- card.append(btn);
+ const view=node('button','ps-secondary',model?'Xem mẫu':'Xem chi tiết');
+ view.type='button';view.onclick=()=>showDetails(item,model,btn);
+ buttons.append(view,btn);card.append(buttons);
  return card;
 }
+const videoMode=()=>location.hash==='#videos';
+const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
 function render(){
- const filter=$('#psDataFilter').value;
- const visible=datasets.filter(x=>!filter||x.subject===filter);
+ const filter=$('#psDataFilter').value,query=normalize($('#psSearch').value.trim());
+ const visible=datasets.filter(x=>(!filter||x.subject===filter)&&normalize([x.title,x.methodology,x.summary,x.sampleSize,models[x.catalogKey]?.[0]].join(' ')).includes(query)).sort((x,y)=>x.priceVnd-y.priceVnd);
  const grid=$('#psDataGrid');grid.replaceChildren();
- if(!visible.length)empty(grid,'Chưa có bộ dữ liệu đã được duyệt ở nhóm này. Bạn có thể gửi yêu cầu dữ liệu theo đề bài bên dưới.');
+ if(!visible.length)empty(grid,'Chưa tìm thấy bộ dữ liệu phù hợp. Hãy đổi từ khóa hoặc chọn Đặt data theo yêu cầu.');
  else visible.forEach(x=>grid.append(resourceCard(x)));
  const books=$('#psEbookGrid');books.replaceChildren();
- if(!bookList.length)empty(books,'PandaStudy đang chuẩn bị Ebook đầu tiên. Bạn có thể xem các bộ dữ liệu thực hành tại mục Mua data mẫu.');
- else bookList.forEach(x=>books.append(resourceCard(x)));
+ const items=bookList.filter(x=>(x.ext==='mp4')===videoMode());
+ if(!items.length){
+  empty(books,videoMode()?'Chưa có video phân tích được mở bán.':'Chưa có Ebook được mở bán.');
+  const link=node('a','ps-shop-mail',videoMode()?'Xem video hướng dẫn PandaStudy →':'Đọc bài hướng dẫn miễn phí →');
+  link.href=videoMode()?'#how':'#blog';books.firstChild.append(document.createElement('br'),link);
+ }else items.forEach(x=>books.append(resourceCard(x)));
 }
 async function load(){
  if(loading)return;
@@ -133,18 +191,18 @@ async function load(){
  try{
   const [d,e]=await Promise.all([api('list',{params:{kind:'dataset'}}),api('list',{params:{kind:'ebook'}})]);
   datasets=d.resources;bookList=e.resources;isAdmin=!!d.isAdmin;
-  $('#psDatasetAdmin').hidden=!isAdmin;$('#psLibraryAdmin').hidden=!isAdmin;
+  $('#psDatasetAdmin').hidden=!isAdmin||location.hash!=='#data';$('#psLibraryAdmin').hidden=!isAdmin;
   $('#psEbookUploadPanel').hidden=!isAdmin;$('#psMinePanel').hidden=!isAdmin;
   render();await loadMyOrders();
   if(isAdmin)await loadMine();
   if(isAdmin)await Promise.all([loadReview(),loadRequests()]);
- }catch(e){empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải Ebook: '+e.message)}
+ }catch(e){empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải tài liệu: '+e.message)}
  finally{loading=false}
 }
 async function loadMine(){
  const result=await api('list',{params:{kind:'ebook',mine:'1'}});
  const list=$('#psMyEbooks');list.replaceChildren();
- if(!result.resources.length){empty(list,'Bạn chưa tải Ebook nào lên.');return}
+ if(!result.resources.length){empty(list,'Bạn chưa tải tài liệu nào lên.');return}
  for(const r of result.resources){
   const row=node('div','ps-resource-review');
   row.append(node('strong','',r.title),node('small','',r.status==='published'?'Đã đăng':r.status==='pending'?'Chờ duyệt':r.status==='rejected'?'Bị từ chối':r.status==='hidden'?'Đã ẩn':'Đang tải'));
@@ -153,11 +211,13 @@ async function loadMine(){
  }
 }
 const orders=node('section','ps-market-panel ps-orders');
+orders.id='psOrders';
 orders.innerHTML='<div class="ps-resource-toolbar"><h3>Đơn hàng của tôi</h3><button type="button" class="ps-secondary">Cập nhật đơn</button></div><div id="psMyDataOrders" aria-live="polite"></div>';
 orders.querySelector('button').onclick=()=>loadMyOrders().catch(e=>alert(e.message));
 function mountOrders(){
- const page=location.hash==='#ebooks'?ebooks:data;
- page.querySelector('.ps-market-hero').after(orders);
+ const shelf=videoMode()||location.hash==='#ebooks';
+ const target=shelf?$('#psEbookGrid'):$('#psDatasetAdmin');
+ if(shelf)target.after(orders);else target.before(orders);
 }
 const money=value=>Number(value).toLocaleString('vi-VN')+' đ';
 const code=id=>'PSDH'+String(id).padStart(6,'0');
@@ -219,7 +279,7 @@ async function loadMyOrders(focusId){
     };row.append(btn);
    }
    row.append(node('p','','Sau khi đối soát, PandaStudy sẽ mở quyền tải tại đây hoặc gửi tệp qua email. Chọn “Cập nhật đơn” để kiểm tra.'));
-  }else if(!buy)row.append(node('p','','Yêu cầu theo đề bài · PandaStudy sẽ trao đổi qua email.'));
+  }else if(!buy)row.append(node('p','','Yêu cầu hỗ trợ · PandaStudy sẽ trao đổi qua email.'));
   else row.append(node('p','','Đơn đã đóng. Vui lòng không chuyển khoản.'));
   place.append(row);
   if(focusId===r.id){row.open=true;row.scrollIntoView({block:'center'})}
@@ -232,7 +292,7 @@ async function loadReview(){
  if(!pending.length){empty(place,'Không có tài liệu cần duyệt.');return}
  for(const r of pending){
   const row=node('div','ps-resource-review');
-  row.append(node('strong','',r.kind.toUpperCase()+' · '+r.title+' · '+money(r.priceVnd)+' · '+r.ownerEmail+' · '+humanSize(r.sizeBytes)));
+  row.append(node('strong','',(r.ext==='mp4'?'VIDEO':r.kind.toUpperCase())+' · '+r.title+' · '+money(r.priceVnd)+' · '+r.ownerEmail+' · '+humanSize(r.sizeBytes)));
   const view=node('button','ps-secondary','Tải để kiểm tra');view.type='button';view.addEventListener('click',()=>download(r));
   const approve=node('button','', 'Duyệt đăng');approve.type='button';approve.addEventListener('click',()=>moderate(r,'published'));
   const reject=node('button','ps-secondary','Từ chối');reject.type='button';reject.addEventListener('click',()=>moderate(r,'rejected'));
@@ -342,11 +402,33 @@ async function download(item){
   setTimeout(()=>URL.revokeObjectURL(url),20000);
  }catch(e){alert('Không tải được tài liệu: '+e.message)}
 }
+$('#psSearch').addEventListener('input',render);
+$('#psInstallForm').addEventListener('submit',async ev=>{
+ ev.preventDefault();
+ const form=ev.currentTarget,f=new FormData(form),btn=form.querySelector('button'),s=$('#psInstallStatus');
+ btn.disabled=true;
+ try{
+  const result=await api('inquiry',{method:'POST',body:{kind:'custom',topic:'Hỗ trợ cài '+f.get('program'),details:f.get('os')+' · '+f.get('notes'),confirmed:true}});
+  status(s,result.message);form.reset();await loadMyOrders();
+ }catch(e){status(s,e.message,true)}finally{btn.disabled=false}
+});
+for(const page of [data,ebooks]){
+ const shortcut=node('button','ps-secondary ps-orders-link','Đơn hàng của tôi ↓');
+ shortcut.onclick=()=>orders.scrollIntoView({block:'center'});
+ page.prepend(shortcut);
+}
 $('#psDataFilter').addEventListener('change',render);
 $('#psReloadEbooks').addEventListener('click',load);
 function onRoute(){
  const hash=location.hash;
- if(hash==='#data'||hash==='#ebooks'){mountOrders();load()}
+ if(detail.open)detail.close();
+ if(!['#data','#custom','#software','#ebooks','#videos'].includes(hash))return;
+ $('#psCatalog').hidden=hash!=='#data';
+ $('#psInstall').hidden=hash!=='#software';
+ $('#psDataOrder').hidden=hash!=='#custom';
+ $('#psDatasetAdmin').hidden=!isAdmin||hash!=='#data';
+ $('#psShelfTitle').textContent=videoMode()?'Video thực hành phân tích dữ liệu':'Ebook PandaStudy';
+ mountOrders();render();load();
 }
 addEventListener('hashchange',onRoute);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onRoute);else onRoute();

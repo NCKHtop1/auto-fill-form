@@ -687,7 +687,9 @@ try:
         assert page.locator("#faq").is_hidden()
         assert page.locator("#about").is_hidden()
         # Each top tab shows only its selected section, without destroying Form state.
-        page.locator('#mainNav a[href="#how"]').click()
+        assert page.locator("#mainNav a").count()==4
+        page.locator('#mainNav a[href="#about"]').click()
+        page.locator('#about a[href="#how"]').click()
         page.locator("#how").wait_for(state="visible", timeout=5000)
         assert page.locator("#app").is_hidden()
         assert page.locator("#faq").is_hidden()

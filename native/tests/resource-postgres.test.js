@@ -113,6 +113,18 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   await api.updateInquiry(staff,{id:book.requestId,status:'fulfilled',confirmedFulfillment:true});
   assert.deepEqual(await api.downloadChunk(ordinary,paid.id,0),pdf);
   await assert.rejects(()=>api.downloadInfo(other,paid.id),e=>e.status===403);
+  assert.equal(seeded[0].preview.length,4);
+  assert.equal(seeded[0].preview[0].join(','),curatedCsv.split('\n')[0]);
+  assert.equal(api.magicOK('mp4',pdf),false);
+  const clip=Buffer.from('000000206674797069736f6d0000020069736f6d','hex');
+  const video=await api.beginUpload(staff,uploadForm('ebook',clip,{fileName:'lesson.mp4'}));
+  await api.uploadChunk(staff,{id:video.id,index:0,data:clip.toString('base64')});
+  await api.finishUpload(staff,{id:video.id});
+  await api.moderate(staff,{id:video.id,status:'published'});
+  await assert.rejects(()=>api.downloadInfo(ordinary,video.id),e=>e.status===403);
+  const videoOrder=await api.inquiry(ordinary,{kind:'buy',resourceId:video.id,confirmed:true});
+  await api.updateInquiry(staff,{id:videoOrder.requestId,status:'fulfilled',confirmedFulfillment:true});
+  assert.deepEqual(await api.downloadChunk(ordinary,video.id,0),clip);
   console.log('PASS: private uploads and moderation, download controls, licensed data enquiries');
  }finally{
   db.setTestAdapter(null);

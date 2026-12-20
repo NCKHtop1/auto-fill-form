@@ -195,7 +195,7 @@ try:
           page.locator("#blog").is_hidden() and page.locator("#how").is_hidden() and
           page.locator("#faq").is_hidden() and page.locator("#about").is_hidden(),
           "Trang chủ chỉ hiện hero + công cụ")
-    check("UX-003","Điều hướng","P2",page.locator("#mainNav a").count()>=7,
+    check("UX-003","Điều hướng","P2",page.locator("#mainNav a").count()==4,
           "Tab trên thanh điều hướng: "+str(page.locator("#mainNav a").count()))
     visible_h1=page.locator("h1:visible").count()
     check("UX-004","Nội dung","P2",visible_h1==1,

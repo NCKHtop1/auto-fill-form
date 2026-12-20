@@ -24,6 +24,7 @@ resources=[
   (4,"SmartPLS · Chấp nhận AI trong học tập (320 mẫu mô phỏng)","SmartPLS",320,350000),
   (5,"AMOS · Trải nghiệm thương hiệu & lòng trung thành (450 mẫu mô phỏng)","AMOS",450,450000)]
 ]
+resources[0].update({"catalogKey":"ps-spss-online-shopping-v1","groups":[["CL",4],["GT",4],["NT",4],["YD",3]],"preview":[["id","CL1"],["1","4"],["2","3"],["3","5"]]})
 resources.append({
  "id":"2","kind":"ebook","title":"Hướng dẫn EFA miễn phí","summary":"Bài giảng do tác giả cho phép chia sẻ","subject":"SPSS",
  "methodology":"","sampleSize":None,"materialKind":"educational","priceVnd":0,
@@ -122,13 +123,20 @@ try:
   assert sorted(prices)==[150000,250000,350000,450000],prices
   assert user.locator("#mainNav a[href='#data']").count()==1
   assert user.locator("#mainNav a[href='#faq']").count()==0
-  assert user.get_by_role("heading",name="Dữ liệu mẫu có sẵn & dịch vụ theo yêu cầu").is_visible()
+  assert user.get_by_role("heading",name="Data có sẵn").is_visible()
   demo=user.get_by_role("link",name="Tải miễn phí bộ dữ liệu mẫu CSV (120 dòng)")
   assert demo.is_visible()
   demo_resp=user.request.get(base+demo.get_attribute("href"))
   assert demo_resp.status==200
   assert len(demo_resp.text().splitlines())==121
   assert "DV1,DV2" in demo_resp.text()
+  assert user.locator("#mainNav a").all_text_contents()==["Điền form","Data & phần mềm","Kiến thức","Về PandaStudy"]
+  user.get_by_role("button",name="Xem mẫu").first.click()
+  assert user.locator("dialog table tr").count()==4
+  user.keyboard.press("Escape")
+  user.locator("#psSearch").fill("mua sam")
+  assert user.locator("#psDataGrid article").count()==1
+  user.locator("#psSearch").fill("")
   user.on("dialog",lambda dialog:dialog.accept())
   user.get_by_role("button",name="Mua bộ dữ liệu").first.click()
   user.get_by_text("PSDH000001",exact=True).wait_for(timeout=6000)
@@ -180,6 +188,15 @@ try:
   ad.wait_for_function("document.body.dataset.pandaPage==='about'")
   assert ad.locator("#faq").is_visible()
   assert ad.locator('#mainNav a[href="#about"]').get_attribute("aria-current")=="page"
+  user.goto(base+"/#software")
+  user.locator("#psInstall select[name=program]").select_option(label="Stata")
+  user.locator("#psInstall button").click()
+  user.locator("#psInstallStatus").get_by_text("Đã gửi",exact=False).wait_for()
+  assert inquiries[-1]["topic"]=="Hỗ trợ cài Stata"
+  for tab,sel in [("custom","#psDataOrder"),("videos","#psShelfTitle"),("how","#how video"),("faq","#faq"),("data","#psDataGrid")]:
+   user.goto(base+"/#"+tab)
+   user.locator(sel).wait_for(state="visible",timeout=5000)
+   assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),tab
   assert not ue,ue
   assert not ae,ae
   userctx.close();adminctx.close();browser.close()

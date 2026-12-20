@@ -17,10 +17,11 @@ function string(v,max,required=true){
 }
 function ident(v){const s=String(v??'');if(!/^[1-9]\d{0,16}$/.test(s))fail(400,'INVALID_ID','Mã không hợp lệ.');return s}
 function fileName(v){const s=string(v,180).split(/[\\/]/).pop();if(!s||s.startsWith('.')||/[<>"\u0000-\u001f]/.test(s))fail(400,'INVALID_FILE','Tên tệp không hợp lệ.');return s}
-const exts={ebook:['pdf','epub'],dataset:['csv','tsv','xlsx','xls','sav','dta','json','zip']};
-function fileExt(kind,name){const ext=name.split('.').pop().toLowerCase();if(!exts[kind]?.includes(ext))fail(415,'FILE_TYPE','Chỉ nhận Ebook PDF/EPUB hoặc dữ liệu CSV/TSV/XLSX/XLS/SAV/DTA/JSON/ZIP.');return ext}
+const exts={ebook:['pdf','epub','mp4'],dataset:['csv','tsv','xlsx','xls','sav','dta','json','zip']};
+function fileExt(kind,name){const ext=name.split('.').pop().toLowerCase();if(!exts[kind]?.includes(ext))fail(415,'FILE_TYPE','Chỉ nhận video MP4, Ebook PDF/EPUB hoặc dữ liệu CSV/TSV/XLSX/XLS/SAV/DTA/JSON/ZIP.');return ext}
 function magicOK(ext,buf){
  const first=buf.subarray(0,8);
+ if(ext==='mp4')return buf.length>=16&&first.toString('ascii',4,8)==='ftyp';
  if(ext==='pdf')return first.toString('ascii').startsWith('%PDF-');
  if(['epub','xlsx','zip'].includes(ext))return first.subarray(0,4).equals(Buffer.from([80,75,3,4]));
  if(ext==='xls')return first.equals(Buffer.from([208,207,17,224,161,177,26,225]));
@@ -69,11 +70,20 @@ async function ensureSchema(){
  }).catch(e=>{initialized=null;throw e});
  await initialized;
 }
+const previews=new Map();
 function present(r,privateData=false){
  if(!r)return null;
  const obj={id:String(r.id),kind:r.kind,title:r.title,summary:r.summary,subject:r.subject,
   methodology:r.methodology,sampleSize:r.sample_size,materialKind:r.material_kind,
   priceVnd:r.price_vnd,sizeBytes:r.expected_bytes,ext:r.file_ext,status:r.status,createdAt:r.created_at};
+ if(r.owner_sub==='system:pandastudy-curated'){
+  const product=curated.PRODUCTS.find(p=>p.fileName===r.file_name);
+  if(product){
+   obj.catalogKey=product.key;obj.groups=product.groups;
+   if(!previews.has(product.key))previews.set(product.key,curated.datasetCsv(product).split('\n',4).map(row=>row.split(',')));
+   obj.preview=previews.get(product.key);
+  }
+ }
  if(privateData)Object.assign(obj,{ownerEmail:r.owner_email,reviewNote:r.review_note||'',
   fileName:r.file_name,uploadedBytes:r.uploaded_bytes,expectedChunks:r.expected_chunks,chunkCount:r.chunk_count});
  return obj;
@@ -112,7 +122,7 @@ async function beginUpload(user,data){
   price=Number(data.priceVnd??0);
   if(!Number.isSafeInteger(price)||price<0||price>50000000)fail(400,'PRICE','Giá không hợp lệ.');
  }
- const material=kind==='ebook'?'educational':data.materialKind;
+ const material=kind==='ebook'?(ext==='mp4'?'video':'educational'):data.materialKind;
  if(kind==='dataset'&&!['synthetic','licensed','public'].includes(material))
   fail(400,'SOURCE','Phải khai báo dữ liệu mô phỏng, có phép hoặc công khai.');
  await ensureSchema();
