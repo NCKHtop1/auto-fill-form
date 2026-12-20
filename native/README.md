@@ -79,3 +79,13 @@ No Apps Script runtime. FinQuery is never modified.
 - `ps_resources`, `ps_resource_chunks`, `ps_resource_requests` are created transactionally at first resource API use under advisory lock, using existing `DATABASE_URL`; no additional database credentials are needed. Keep storage usage under review before encouraging high-volume uploads.
 - Google Forms option 'Submit form' now resolves the selected page path for supported `FB_PUBLIC_LOAD_DATA_` negative submission sentinels. Only visited pages are validated and submitted; the app must re-check the form structure immediately before POST, require actual Google confirmation and must not retry unverified submissions. Other skipped-section branches are blocked. This is for owner-authorized QA only.
 - CI regression: `node --test native/tests/early-submit.test.js` and PostgreSQL `native/tests/resource-postgres.test.js` plus `tests/resources_browser.py` simulate contributor/admin uploads and custom dataset enquiry without real customers/payments.
+
+
+## Cập nhật Data/FAQ ngày 20/12/2026
+
+- FAQ được gộp vào tab **Về PandaStudy**; liên kết #faq cũ vẫn cuộn đến phần hỏi đáp trong tab này. Tab Mua Data có viền xanh phát sáng nhẹ và chế độ giảm chuyển động.
+- Bốn bộ dữ liệu thực hành gốc: SPSS hành vi mua sắm 180 dòng / 150.000đ; SPSS dịch vụ 260 dòng / 250.000đ; SmartPLS chấp nhận AI 320 dòng / 350.000đ; AMOS thương hiệu 450 dòng / 450.000đ.
+- Các tệp CSV được sinh từ thuật toán dữ liệu mô phỏng tái lập (native/lib/curated-datasets.js). Chúng KHÔNG phải dữ liệu khảo sát thực tế, không đảm bảo chỉ số kiểm định tốt và không được dùng làm bằng chứng thu thập dữ liệu khoa học.
+- Khi người dùng đã đăng nhập mở Gian hàng, ensureSchema() trong PostgreSQL seed bốn sản phẩm đã công bố một lần bằng khóa advisory và ps_curated_catalog, kèm nội dung tệp lưu trong ps_resource_chunks. Không thêm sản phẩm hoặc giao dịch giả của khách hàng.
+- Giá mua là giá niêm yết cho bộ dữ liệu thực hành, không liên quan phiếu chạy Google Form. Khách gửi yêu cầu mua; quản trị viên tự đối chiếu thanh toán và quyền sử dụng, sau đó đánh dấu fulfilled. Chỉ tài khoản đã hoàn tất đơn mới tải được tệp.
+- Bộ kiểm thử gồm native/tests/curated-datasets.test.js, tích hợp PostgreSQL trong native/tests/resource-postgres.test.js và UI browser trong tests/resources_browser.py.
