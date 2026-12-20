@@ -90,3 +90,19 @@ test('Unrecognized choice navigation is rejected (never bypass other sections)',
  assert.equal(form.navigationReason,'choice_jump');
  assert.throws(()=>qa.prepareFields(form,{101:'Không'}),/chuyển hướng|hỗ trợ/);
 });
+
+
+test('Unselected unsupported jump does not block safe No -> Submit path',async()=>{
+ const altered=items();
+ altered[1][4][0][1][0]=['Có',null,300]; // Yes jumps to section three, not supported
+ const form=parse(altered);
+ assert.equal(form.unsupportedNavigation,true);
+ assert.equal(form.hasEarlySubmit,true);
+ assert.equal(qa.plannedPath(form,{'101':'Không'}).pageHistory,'0');
+ assert.deepEqual([...qa.prepareFields(form,{'101':'Không'})],[['entry.1001','Không']]);
+ assert.throws(()=>qa.prepareFields(form,{'101':'Có'}),/hỗ trợ|Đường đi/);
+ const outcome=await qa.sendOne({form,answers:{101:'Không'},fetchImpl:async(_url,opt)=>
+  opt.method==='GET'?get(html(altered)):saved()});
+ assert.equal(outcome.status,'page-confirmed');
+ assert.equal(outcome.earlySubmit,true);
+});
