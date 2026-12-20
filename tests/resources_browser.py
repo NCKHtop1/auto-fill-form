@@ -13,18 +13,25 @@ server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str
 Thread(target=server.serve_forever,daemon=True).start()
 base="http://127.0.0.1:"+str(server.server_address[1])
 pdf=b"%PDF-1.5\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
-resources=[{
- "id":"1","kind":"dataset","title":"Mô phỏng Likert SPSS","summary":"Bộ dữ liệu ví dụ để luyện kiểm định mô hình","subject":"SPSS",
- "methodology":"Cronbach EFA","sampleSize":150,"materialKind":"synthetic","priceVnd":125000,
- "sizeBytes":2400,"ext":"csv","status":"published","createdAt":"2026-12-20T10:00:00Z"
-},{
+resources=[
+ {"id":str(i),"kind":"dataset","title":title,"summary":"Dữ liệu mô phỏng gốc để thực hành phân tích; không phải khảo sát thật.",
+  "subject":subject,"methodology":"Cronbach / EFA / CFA / SEM","sampleSize":samples,
+  "materialKind":"synthetic","priceVnd":price,"sizeBytes":4000+samples*30,
+  "ext":"csv","status":"published","createdAt":"2026-12-20T10:00:00Z"}
+ for i,title,subject,samples,price in [
+  (1,"SPSS · Hành vi mua sắm trực tuyến (180 mẫu mô phỏng)","SPSS",180,150000),
+  (3,"SPSS · Chất lượng dịch vụ & sự hài lòng (260 mẫu mô phỏng)","SPSS",260,250000),
+  (4,"SmartPLS · Chấp nhận AI trong học tập (320 mẫu mô phỏng)","SmartPLS",320,350000),
+  (5,"AMOS · Trải nghiệm thương hiệu & lòng trung thành (450 mẫu mô phỏng)","AMOS",450,450000)]
+]
+resources.append({
  "id":"2","kind":"ebook","title":"Hướng dẫn EFA miễn phí","summary":"Bài giảng do tác giả cho phép chia sẻ","subject":"SPSS",
  "methodology":"","sampleSize":None,"materialKind":"educational","priceVnd":0,
  "sizeBytes":len(pdf),"ext":"pdf","status":"published","createdAt":"2026-12-20T10:00:00Z"
-}]
+})
 inquiries=[]
 uploads={}
-counter=[2]
+counter=[5]
 def setup(browser,role,width=430):
  context=browser.new_context(viewport={"width":width,"height":850},accept_downloads=True)
  page=context.new_page()
@@ -107,7 +114,11 @@ try:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True)
   userctx,user,ue=setup(browser,"user",430)
-  assert user.locator("#psDataGrid .ps-resource-card").count()==1
+  assert user.locator("#psDataGrid .ps-resource-card").count()==4
+  prices=[int(x.replace("đ","").replace(".","").replace("Giá bộ dữ liệu:","").strip()) for x in user.locator("#psDataGrid .ps-resource-price").all_inner_texts()]
+  assert sorted(prices)==[150000,250000,350000,450000],prices
+  assert user.locator("#mainNav a[href='#data']").count()==1
+  assert user.locator("#mainNav a[href='#faq']").count()==0
   assert user.get_by_role("heading",name="Dữ liệu mẫu có sẵn & dịch vụ theo yêu cầu").is_visible()
   demo=user.get_by_role("link",name="Tải miễn phí bộ dữ liệu mẫu CSV (120 dòng)")
   assert demo.is_visible()
@@ -115,8 +126,8 @@ try:
   assert demo_resp.status==200
   assert len(demo_resp.text().splitlines())==121
   assert "DV1,DV2" in demo_resp.text()
-  user.get_by_role("button",name="Yêu cầu mua bộ dữ liệu").click()
-  assert user.locator("#psDataInquiryForm input[name=topic]").input_value()=="Mô phỏng Likert SPSS"
+  user.get_by_role("button",name="Yêu cầu mua bộ dữ liệu").first.click()
+  assert user.locator("#psDataInquiryForm input[name=topic]").input_value()=="SPSS · Hành vi mua sắm trực tuyến (180 mẫu mô phỏng)"
   user.locator("#psDataInquiryForm textarea[name=details]").fill("Xin báo giá và quyền sử dụng cho bài học.")
   user.locator("#psDataInquiryForm input[name=confirmed]").check()
   user.locator("#psDataInquiryForm button[type=submit]").click()
@@ -144,11 +155,23 @@ try:
   ad.wait_for_function("document.querySelector('#psPendingResources').textContent.includes('Không có tài liệu')")
   user.reload(wait_until="domcontentloaded")
   user.locator("#psEbookGrid").get_by_text("Sổ tay SPSS tự biên soạn",exact=False).wait_for(timeout=12000)
-  assert ad.locator("#psResourceInquiries").get_by_text("Mô phỏng Likert SPSS",exact=False).count()>=1
+  assert ad.locator("#psResourceInquiries").get_by_text("SPSS · Hành vi mua sắm trực tuyến",exact=False).count()>=1
   assert ad.locator("#psDatasetAdmin").count()==1
   ad.goto(base+"/#data",wait_until="domcontentloaded")
   assert ad.locator("#psDatasetAdmin").is_visible()
+  data_nav=ad.locator('#mainNav a[href="#data"]')
+  assert data_nav.is_visible()
+  assert "ps-data-glow" in data_nav.evaluate("el=>getComputedStyle(el).animationName")
+  assert data_nav.evaluate("el=>getComputedStyle(el).boxShadow")!="none"
   assert ad.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+  ad.goto(base+"/#about",wait_until="domcontentloaded")
+  ad.locator("#faq details").first.wait_for(state="visible")
+  assert ad.locator("#about").is_visible()
+  assert ad.locator("#faq details").count()>=7
+  ad.goto(base+"/#faq",wait_until="domcontentloaded")
+  ad.wait_for_function("document.body.dataset.pandaPage==='about'")
+  assert ad.locator("#faq").is_visible()
+  assert ad.locator('#mainNav a[href="#about"]').get_attribute("aria-current")=="page"
   assert not ue,ue
   assert not ae,ae
   userctx.close();adminctx.close();browser.close()
