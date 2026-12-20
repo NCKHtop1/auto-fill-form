@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/ui-navigation.js?v=20261220-resources" defer></script>
+  <script src="/ui-navigation.js?v=20261220-merged" defer></script>
   <script src="/resources.js?v=20261220-r1" defer></script>
   <script src="/pasted-table.js?v=20261104-generic" defer></script>
   <script src="/error-guide.js?v=20261104-support" defer></script>
@@ -761,7 +761,7 @@
   #blog,#data,#ebooks,#how,#faq,#about{scroll-margin-top:86px}
 </style>
 <link rel="stylesheet" href="/blog.css?v=20261019-admin2">
-<link rel="stylesheet" href="/resources.css?v=20261220-r1">
+<link rel="stylesheet" href="/resources.css?v=20261220-r2">
 <link rel="stylesheet" href="/billing.css?v=20261022-user-table">
 <link rel="stylesheet" href="/auth-gate.css?v=20261020-cohesive5">
 <link rel="stylesheet" href="/motion-ui.css?v=20261022-panda-v13">
@@ -773,6 +773,21 @@
   .ps-feedback-email{color:#246e46;font-size:.87rem;font-weight:700;overflow-wrap:anywhere;text-underline-offset:4px}
   .ps-feedback-email:hover{text-decoration:underline}
   @media(max-width:650px){.ps-feedback-card{padding:21px 19px;gap:12px}.ps-feedback-mark{flex-basis:38px;width:38px;height:38px;font-size:21px}}
+</style>
+<style id="ps-about-merged">
+  #about .ps-about-intro{max-width:900px;margin:0 auto 25px;padding:20px 24px;background:linear-gradient(135deg,#f0f8ef,#fff);border:1px solid #deebd9;border-radius:17px;color:#365944;line-height:1.7}
+  #about .ps-about-intro strong{color:#205d38}
+  #about .ps-about-intro p{margin:6px 0 0;font-size:.87rem}
+  #about .ps-about-faq{max-width:920px;margin:0 auto 30px;scroll-margin-top:100px}
+  #about .ps-about-subhead{text-align:center;margin:0 auto 16px}
+  #about .ps-about-subhead h3{font-size:1.2rem;line-height:1.4;color:#1e5435;margin:0 0 4px}
+  #about .ps-about-subhead p{font-size:.82rem;color:#647568;margin:0}
+  #about .faq-list{max-width:none;gap:9px}
+  #about .faq-list details{border-color:#e0ebdd;box-shadow:0 3px 13px rgba(29,84,50,.025)}
+  #about .faq-list summary{font-size:.86rem;color:#294b35}
+  #about .faq-list p{font-size:.82rem;line-height:1.75;color:#5a705f}
+  #about .ps-about-contact-head{margin-top:28px}
+  @media(max-width:650px){#about .ps-about-intro{padding:17px 16px}#about .faq-list details{padding:0 12px}}
 </style>
   <link rel="stylesheet" href="/support-chat.css?v=20261217-v7direct">
   <script src="/support-chat.js?v=20261217-v7direct" defer></script>
@@ -792,7 +807,7 @@
   <header class="topbar" id="top"><div class="nav-wrap">
    <a class="brand" href="#home" aria-label="PandaStudy - Trang chủ"><img class="brand-mark" src="/panda.svg" width="38" height="38" alt="" aria-hidden="true"><span>Panda<span class="brand-green">Study</span></span></a>
    <button type="button" class="mobile-toggle" id="mobileMenu" aria-controls="mainNav" aria-expanded="false" aria-label="Mở menu">☰</button>
-   <nav class="nav-links" id="mainNav" aria-label="Điều hướng chính"><a href="#home">Trang chủ</a><a href="#app">Thiết lập form</a><a href="#dropZone">Nhập dữ liệu</a><a href="#previewSection">Kiểm tra &amp; xuất</a><a href="#blog">Blog</a><a href="#data">Mua data mẫu</a><a href="#ebooks">Ebook</a><a href="#how">Hướng dẫn</a><a href="#faq">FAQ</a><a href="#about">Về PandaStudy</a></nav>
+   <nav class="nav-links" id="mainNav" aria-label="Điều hướng chính"><a href="#home">Trang chủ</a><a href="#app">Thiết lập form</a><a href="#dropZone">Nhập dữ liệu</a><a href="#previewSection">Kiểm tra &amp; xuất</a><a href="#blog">Blog</a><a href="#data">Mua data mẫu</a><a href="#ebooks">Ebook</a><a href="#how">Hướng dẫn</a><a href="#about">Về PandaStudy</a></nav>
    <div class="nav-actions"><span id="googleStatus" class="google-status">Chưa kết nối Google</span><a class="btn btn-primary" id="googleConnectBtn" href="/api/auth/start">Kết nối Google →</a></div>
  </div></header>
  <div id="pandaBillingRoot" class="pb-account-bar" hidden aria-label="Tài khoản và phiếu gửi"></div>
@@ -1222,12 +1237,18 @@
 
 
 
-    <section class="section-block hidden" id="faq">
-      <div class="section-heading">
-        <h2>FAQ</h2>
-        
+    <section class="section-block hidden" id="about">
+      <div class="section-heading"><h2>Về PandaStudy</h2><p>Giới thiệu PandaStudy, giải đáp thắc mắc, kết nối cộng đồng và gửi góp ý.</p></div>
+      <div class="ps-about-intro">
+        <strong>PandaStudy đồng hành cùng người học và người nghiên cứu.</strong>
+        <p>Chuẩn bị và kiểm tra dữ liệu cho Google Forms được phép, thực hành phân tích với dữ liệu <strong>mô phỏng có ghi nhãn</strong>, khám phá Ebook cộng đồng và nhận hỗ trợ. Dữ liệu mô phỏng không thay thế khảo sát thực tế.</p>
       </div>
-      <div class="faq-list">
+      <div id="faq" class="ps-about-faq" aria-labelledby="psAboutFaqHeading">
+        <div class="ps-about-subhead">
+          <h3 id="psAboutFaqHeading">Câu hỏi thường gặp (FAQ)</h3>
+          <p>Những hướng dẫn nhanh khi dùng Google Form, Excel và các tính năng PandaStudy.</p>
+        </div>
+        <div class="faq-list">
         <details>
           <summary data-i18n="faq_mapping_q">“Excel / data column” dùng để làm gì?</summary>
           <p data-i18n="faq_mapping_a">Đây là bước nối cột trong tệp dữ liệu với câu hỏi Google Form. Khi chọn cột, mỗi dòng trong cột sẽ được đưa vào câu hỏi tương ứng. Khi để “Không chọn cột”, hệ thống dùng quy tắc tạo dữ liệu ở dưới.</p>
@@ -1257,12 +1278,8 @@
           <p data-i18n="faq_upload_a">Chưa hỗ trợ gửi câu trả lời cho câu hỏi tải tệp. Nếu câu hỏi bắt buộc, hệ thống sẽ báo lỗi trước khi gửi.</p>
         </details>
       </div>
-    </section>
-
-
-
-    <section class="section-block hidden" id="about">
-      <div class="section-heading"><h2>Về PandaStudy</h2><p>Công cụ Google Form và phân tích dữ liệu.</p></div>
+      </div>
+      <div class="ps-about-subhead ps-about-contact-head"><h3>Kết nối với PandaStudy</h3><p>Gửi câu hỏi, góp ý hoặc tham gia thảo luận cùng cộng đồng.</p></div>
       <div class="ps-feedback-card">
         <span class="ps-feedback-mark" aria-hidden="true">✉</span>
         <div>
