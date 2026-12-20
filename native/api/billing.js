@@ -11,6 +11,9 @@ module.exports = async function handler(req,res) {
   if (req.query?.service === 'support') {
     return require('../lib/support-chat-http')(req,res);
   }
+  if (req.query?.service === 'resources') {
+    return require('../lib/resources-http')(req,res);
+  }
   http.headers(res);
   if (!['GET','POST'].includes(req.method)) return http.method(res,'GET, POST');
   try {
