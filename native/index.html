@@ -13,7 +13,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="/ui-navigation.js?v=20261013c" defer></script>
+  <script src="/ui-navigation.js?v=20261220-resources" defer></script>
+  <script src="/resources.js?v=20261220-r1" defer></script>
   <script src="/pasted-table.js?v=20261104-generic" defer></script>
   <script src="/error-guide.js?v=20261104-support" defer></script>
   <script src="/blog.js?v=20261019-admin2" defer></script>
@@ -757,9 +758,10 @@
 <style>
   .nav-links a[aria-current="page"]{color:#246d3c;background:#e9f5e5;border-radius:8px}
   body[data-panda-page]:not([data-panda-page="home"]) main{padding-top:18px}
-  #blog,#how,#faq,#about{scroll-margin-top:86px}
+  #blog,#data,#ebooks,#how,#faq,#about{scroll-margin-top:86px}
 </style>
 <link rel="stylesheet" href="/blog.css?v=20261019-admin2">
+<link rel="stylesheet" href="/resources.css?v=20261220-r1">
 <link rel="stylesheet" href="/billing.css?v=20261022-user-table">
 <link rel="stylesheet" href="/auth-gate.css?v=20261020-cohesive5">
 <link rel="stylesheet" href="/motion-ui.css?v=20261022-panda-v13">
@@ -790,7 +792,7 @@
   <header class="topbar" id="top"><div class="nav-wrap">
    <a class="brand" href="#home" aria-label="PandaStudy - Trang chủ"><img class="brand-mark" src="/panda.svg" width="38" height="38" alt="" aria-hidden="true"><span>Panda<span class="brand-green">Study</span></span></a>
    <button type="button" class="mobile-toggle" id="mobileMenu" aria-controls="mainNav" aria-expanded="false" aria-label="Mở menu">☰</button>
-   <nav class="nav-links" id="mainNav" aria-label="Điều hướng chính"><a href="#home">Trang chủ</a><a href="#app">Thiết lập form</a><a href="#dropZone">Nhập dữ liệu</a><a href="#previewSection">Kiểm tra &amp; xuất</a><a href="#blog">Blog</a><a href="#how">Hướng dẫn</a><a href="#faq">FAQ</a><a href="#about">Về PandaStudy</a></nav>
+   <nav class="nav-links" id="mainNav" aria-label="Điều hướng chính"><a href="#home">Trang chủ</a><a href="#app">Thiết lập form</a><a href="#dropZone">Nhập dữ liệu</a><a href="#previewSection">Kiểm tra &amp; xuất</a><a href="#blog">Blog</a><a href="#data">Mua data mẫu</a><a href="#ebooks">Ebook</a><a href="#how">Hướng dẫn</a><a href="#faq">FAQ</a><a href="#about">Về PandaStudy</a></nav>
    <div class="nav-actions"><span id="googleStatus" class="google-status">Chưa kết nối Google</span><a class="btn btn-primary" id="googleConnectBtn" href="/api/auth/start">Kết nối Google →</a></div>
  </div></header>
  <div id="pandaBillingRoot" class="pb-account-bar" hidden aria-label="Tài khoản và phiếu gửi"></div>
@@ -1247,6 +1249,10 @@
           <p data-i18n="faq_url_a">Hiện chỉ nhận URL /edit để nhập Form.</p>
         </details>
         <details>
+          <summary>Form chọn “Không” rồi nộp ngay, PandaStudy có tiếp tục chạy không?</summary>
+          <p>PandaStudy hỗ trợ các nhánh kết thúc và nộp sớm được nhận diện rõ từ cấu trúc Google Forms. Những câu hỏi ở phần người trả lời không nhìn thấy sẽ không bị ép điền. Chỉ khi Google trả về xác nhận ghi nhận phản hồi, hệ thống mới đánh dấu đã nhận; nhánh khác chưa hỗ trợ sẽ dừng an toàn. Chức năng chỉ dành cho Form bạn sở hữu hoặc được phép kiểm thử.</p>
+        </details>
+        <details>
           <summary data-i18n="faq_upload_q">Câu hỏi tải tệp có được hỗ trợ không?</summary>
           <p data-i18n="faq_upload_a">Chưa hỗ trợ gửi câu trả lời cho câu hỏi tải tệp. Nếu câu hỏi bắt buộc, hệ thống sẽ báo lỗi trước khi gửi.</p>
         </details>
@@ -1263,6 +1269,14 @@
           <h3>Có góp ý cho PandaStudy? 💚</h3>
           <p>PandaStudy luôn mong được lắng nghe bạn. Nếu có góp ý, phản hồi hoặc ý tưởng để công cụ dễ dùng hơn, hãy gửi email cho chúng mình nhé!</p>
           <a class="ps-feedback-email" href="mailto:trangnguyen11850.marketing@gmail.com?subject=Gop%20y%20PandaStudy">trangnguyen11850.marketing@gmail.com ↗</a>
+        </div>
+      </div>
+      <div class="ps-feedback-card" style="margin-top:18px">
+        <span class="ps-feedback-mark" aria-hidden="true">👥</span>
+        <div>
+          <h3>Tham gia cộng đồng PandaStudy trên Facebook</h3>
+          <p>Cùng hỏi đáp về Google Form, Excel, SPSS, AMOS, SmartPLS, học tập và chia sẻ kinh nghiệm xử lý dữ liệu. Tham gia nhóm để cập nhật tài liệu, Ebook và hướng dẫn mới.</p>
+          <a class="ps-feedback-email" href="https://www.facebook.com/groups/1999635177400102" target="_blank" rel="noopener noreferrer">Tham gia cộng đồng Facebook ↗</a>
         </div>
       </div>
     </section>
