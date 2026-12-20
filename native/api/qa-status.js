@@ -35,12 +35,13 @@ module.exports=async function handler(req,res){
      :'Cấu trúc các phần của Google Form chưa xác định được. Hãy kiểm tra lại thứ tự các phần.';
     reasons.push(note);
    }
-   else if(publicForm.questions.some(q=>!q.supported))
+   else if(publicForm.questions.some(q=>!q.supported)&&!publicForm.hasEarlySubmit)
     reasons.push('Form có câu hỏi chưa hỗ trợ: '+publicForm.questions.filter(q=>!q.supported).slice(0,2).map(q=>q.title).join(', ')+'.');
    else formAllowed=true;
   }catch(e){reasons.push(e.message||'Không mở được trang trả lời Google Form.');}
  }
  return res.status(200).json({ok:true,canSend:!!session&&formAllowed,configured,
   signedIn:!!session,formAllowed,accessMode:publicForm?.accessMode||null,
-  editorVerified:false,canReadPublicSheet:true,reasons});
+  editorVerified:false,canReadPublicSheet:true,earlySubmitSupported:!!publicForm?.hasEarlySubmit,
+  notes:publicForm?.hasEarlySubmit?['Đã nhận diện nhánh nộp sớm. Chỉ các câu thuộc đường đi được chọn mới bắt buộc; nhánh không hỗ trợ sẽ dừng trước khi gửi.']:[],reasons});
 };
