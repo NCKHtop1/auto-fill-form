@@ -34,6 +34,7 @@ module.exports=async function handler(req,res){
   if(req.method==='GET'){
    if(action==='list')return res.json({ok:true,...await resources.list(who,{kind:req.query?.kind,review:req.query?.review==='1',mine:req.query?.mine==='1'}),isAdmin:resources.admin(who)});
    if(action==='inquiries')return res.json({ok:true,...await resources.listInquiries(who)});
+   if(action==='myInquiries')return res.json({ok:true,...await resources.myInquiries(who)});
    if(action==='info')return res.json({ok:true,...await resources.downloadInfo(who,req.query?.id)});
    if(action==='chunk'){
     const buf=await resources.downloadChunk(who,req.query?.id,req.query?.index);
