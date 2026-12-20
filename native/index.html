@@ -2429,13 +2429,47 @@
       return window.PandaStudyTable.suggestColumn(questionTitle, state.dataColumns, rowTitle);
     }
 
+    // Page-routing simulation for the planner. This mirrors the server-side
+    // checks, but only determines which questions are visible for each row.
+    function visitedPagesForAnswers(routeAnswers) {
+      const form=state.form,nav=form?.navigation;
+      if(!form?.hasEarlySubmit||!nav?.sections?.length)return null;
+      const visited=new Set();
+      const isNext=v=>v==null||v===0||v==='0'||v===-2||v==='-2';
+      const isSubmit=v=>v===-3||v==='-3';
+      for(let i=0;i<nav.sections.length;i++){
+        visited.add(i);
+        let destination=null;
+        for(const q of form.questions){
+          if((q.pageIndex??0)!==i||!['multiple_choice','dropdown'].includes(q.type))continue;
+          const routes=nav.questionRoutes?.[q.id]||{},answer=routeAnswers?.[q.id];
+          if(isEmpty(answer))continue;
+          const canonical=Object.keys(routes).find(opt=>normalizeKey(opt)===normalizeKey(answer));
+          if(canonical===undefined)continue; // validator will reject unknown choices.
+          const to=routes[canonical];
+          if(!isNext(to)){
+            if(destination!==null&&String(destination)!==String(to))
+              throw new Error('Có nhiều câu hỏi điều hướng đến các phần khác nhau trong cùng một phần; hãy kiểm tra lại Form.');
+            destination=to;
+          }
+        }
+        if(isNext(destination))destination=nav.sections[i]?.after;
+        if(isSubmit(destination))break;
+        const next=nav.pageIds?.[i+1];
+        if(isNext(destination)||next!=null&&String(destination)===String(next))continue;
+        if(i===nav.sections.length-1&&String(destination)===String(nav.sections[i]?.id))break;
+        throw new Error('Đường đi của lựa chọn trong Google Form không hỗ trợ tự động. Không tạo câu trả lời cho phần bị bỏ qua.');
+      }
+      return visited;
+    }
+
     function buildPlanSafe() {
       try {
         buildPlan();
         $('progressWrap').classList.add('hidden');
         $('workflowResult').className = 'workflow-result';
         const optionalEmpty = state.form.questions.filter(q => q.supported && !q.required &&
-          state.plan.some(row => isEmpty(row.answers[q.id])));
+          state.plan.some(row => (!row.visitedPages||row.visitedPages.includes(q.pageIndex??0))&&isEmpty(row.answers[q.id])));
         const caution = optionalEmpty.length
           ? ' Có ' + optionalEmpty.length + ' câu tùy chọn đang trống: ' +
             optionalEmpty.slice(0, 3).map(q => q.title).join('; ') +
@@ -2444,7 +2478,8 @@
           : '';
         const unmapped = usingImportedData() ? state.form.questions.filter(q => {
           const cfg = state.questionConfig[q.id];
-          return q.supported && q.required && q.type !== 'grid' && q.type !== 'checkbox_grid' && !cfg.mapping;
+          return q.supported && q.required && q.type !== 'grid' && q.type !== 'checkbox_grid' && !cfg.mapping &&
+             state.plan.some(row=>!row.visitedPages||row.visitedPages.includes(q.pageIndex??0));
         }) : [];
         const mapCaution = unmapped.length
           ? ' Cảnh báo: ' + unmapped.length + ' câu bắt buộc chưa ghép cột (' +
@@ -2478,7 +2513,7 @@
         throw new Error('Chỉ có ' + state.dataRows.length + ' dòng dữ liệu, không thể tạo ' +
           count + ' dòng khi chọn tuần tự không lặp. Hãy giảm số dòng hoặc bổ sung dữ liệu.');
       }
-      validateGeneratorConfig();
+      if(!state.form.hasEarlySubmit)validateGeneratorConfig();
       const scheduleTimes = buildScheduleTimes(count);
       const plan = [];
       for (let i = 0; i < count; i++) {
@@ -2486,7 +2521,18 @@
         const row = dataIndex >= 0 ? state.dataRows[dataIndex] : {};
         const answers = {};
         const previews = [];
+        const routeAnswers = {};
+        if(state.form.hasEarlySubmit&&state.form.navigation){
+          for(const q of state.form.questions){
+            if(!q.supported||!['multiple_choice','dropdown'].includes(q.type)||!state.form.navigation.questionRoutes?.[q.id])continue;
+            const v=generateAnswer(q,row,i+1);
+            if(!isEmpty(v))routeAnswers[q.id]=v;
+          }
+        }
+        const visiblePages=visitedPagesForAnswers(routeAnswers);
+        if(visiblePages)validateGeneratorConfig(state.form.questions.filter(q=>visiblePages.has(q.pageIndex??0)));
         state.form.questions.forEach(q => {
+          if(visiblePages&&!visiblePages.has(q.pageIndex??0))return;
           if (!q.supported) {
             if (q.required) throw new Error(`${q.title}: ${t('unsupported_question')}`);
             return;
@@ -2516,7 +2562,8 @@
               return;
             }
           }
-          const answer = generateAnswer(q, row, i + 1);
+          const answer = Object.prototype.hasOwnProperty.call(routeAnswers,q.id)
+            ? routeAnswers[q.id] : generateAnswer(q, row, i + 1);
           if (isEmpty(answer)) {
             if (q.required) {
               const cfg = state.questionConfig[q.id];
@@ -2536,7 +2583,8 @@
           dataRow: dataIndex >= 0 ? dataIndex + 1 : '',
           scheduledAt: scheduleTimes[i].toISOString(),
           answers,
-          preview: previews.join(' · '),
+          preview: previews.join(' · ')+(visiblePages&&visiblePages.size<state.form.pageCount?' · Nhánh kết thúc sớm; bỏ qua phần không hiển thị':''),
+          visitedPages:visiblePages?[...visiblePages]:null,
           status: 'ready',
           googleTimestamp: '',
           responseId: '',
@@ -2552,8 +2600,8 @@
       window.dispatchEvent(new Event('pandastudy:plan-rebuilt'));
     }
 
-    function validateGeneratorConfig() {
-      state.form.questions.forEach(q => {
+    function validateGeneratorConfig(questions=state.form.questions) {
+      questions.forEach(q => {
         if (!q.supported) return;
         const cfg = state.questionConfig[q.id];
         if (['short_text','paragraph'].includes(q.type) && cfg.textSampleMode === 'ordered' &&
