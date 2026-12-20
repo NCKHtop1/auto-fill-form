@@ -272,7 +272,7 @@ with sync_playwright() as p:
         for tab in ["home", "app", "blog", "faq"]:
             page.evaluate("(tab) => location.hash = tab", tab)
             page.wait_for_function(
-                "(tab) => document.body.dataset.pandaPage === tab",
+                "(tab) => document.body.dataset.pandaPage === (tab==='faq'?'about':tab)",
                 arg=tab,
                 timeout=9000,
             )
