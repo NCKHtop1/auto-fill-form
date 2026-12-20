@@ -36,7 +36,7 @@ function plannedPath(form,answers){
  const questions=Array.isArray(form?.questions)?form.questions:[];
  const navigation=form?.navigation;
  if(!navigation?.sections?.length)return {questions,pageHistory:form?.pageHistory||'0',earlySubmit:false,skipped:0};
- if(form.unsupportedNavigation)throw new Error('Form có điều hướng nhảy phần chưa hỗ trợ.');
+ if(form.unsupportedNavigation&&!form.hasEarlySubmit)throw new Error('Form có điều hướng nhảy phần chưa hỗ trợ.');
  let earlySubmit=false;
  const visited=[];
  for(let i=0;i<navigation.sections.length;i++){
@@ -63,7 +63,7 @@ function plannedPath(form,answers){
 function prepareFields(form,answers) {
  if(!form||!Array.isArray(form.questions)||!form.questions.length)throw new Error('Không đọc được câu hỏi Google Form.');
  if(!form.acceptingResponses)throw new Error('Google Form hiện không nhận phản hồi.');
- if(form.unsupportedNavigation)throw new Error(form.navigationReason==='choice_jump'?
+ if(form.unsupportedNavigation&&!form.hasEarlySubmit)throw new Error(form.navigationReason==='choice_jump'?
   'Một lựa chọn đang bỏ qua phần khác. Cần chỉnh điều hướng trong Google Forms trước khi gửi.':
   'Các phần của Form không chuyển theo thứ tự. Cần chỉnh điều hướng trong Google Forms trước khi gửi.');
  const plan=plannedPath(form,answers);
@@ -156,7 +156,7 @@ async function sendOne({form,answers,fetchImpl=fetch}) {
    // The imported model may be cached; re-check the live Form immediately
    // before dispatch. Never use a stale page count or stale entry IDs.
    const current=forms.parsePublicFormHtml(respondentHtml,form.id,form.responderUri);
-   if(current.unsupportedNavigation || current.pageHistory!==form.pageHistory ||
+   if((current.unsupportedNavigation&&!plan.earlySubmit) || current.pageHistory!==form.pageHistory ||
         !samePublicQuestionSchema(form.questions,current.questions) ||
         JSON.stringify(current.navigation||null)!==JSON.stringify(form.navigation||null))
     return {status:'failed',delivery:'not_sent',note:'Google Form đã đổi câu hỏi, mã trường hoặc cấu trúc phần. Nhập lại Form rồi kiểm tra dữ liệu trước khi gửi.'};
