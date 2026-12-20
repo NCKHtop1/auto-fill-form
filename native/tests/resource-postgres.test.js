@@ -66,6 +66,15 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   assert.equal((await api.listInquiries(staff)).requests.length,2);
   await assert.rejects(()=>api.listInquiries(other),e=>e.status===403);
   await api.updateInquiry(staff,{id:order.requestId,status:'contacted'});
+  assert.equal((await api.myInquiries(ordinary)).requests[0].status,'contacted');
+  await assert.rejects(()=>api.updateInquiry(ordinary,{id:order.requestId,status:'fulfilled',confirmedFulfillment:true}),e=>e.status===403);
+  await assert.rejects(()=>api.updateInquiry(staff,{id:order.requestId,status:'fulfilled'}),e=>e.status===400);
+  await assert.rejects(()=>api.updateInquiry(staff,{id:custom.requestId,status:'fulfilled',confirmedFulfillment:true}),e=>e.status===404);
+  await api.updateInquiry(staff,{id:order.requestId,status:'fulfilled',confirmedFulfillment:true});
+  assert.equal((await api.myInquiries(ordinary)).requests[0].status,'fulfilled');
+  assert.equal((await api.downloadInfo(ordinary,sale.id)).ext,'csv');
+  assert.equal(Buffer.compare(await api.downloadChunk(ordinary,sale.id,0),data),0);
+  await assert.rejects(()=>api.downloadInfo(other,sale.id),e=>e.status===403);
   const untrusted=await api.beginUpload(ordinary,uploadForm('ebook',Buffer.from('fake'),{fileName:'wrong.pdf',sizeBytes:4}));
   await api.uploadChunk(ordinary,{id:untrusted.id,index:0,data:Buffer.from('fake').toString('base64')});
   await assert.rejects(()=>api.finishUpload(ordinary,{id:untrusted.id}),e=>e.status===415);
