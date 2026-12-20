@@ -2,12 +2,10 @@
 
 const auth = require('./auth');
 const support = require('./support-chat');
-const ai = require('./support-ai');
 const supportFiles=require('./support-files');
 
 function error(res,cause) {
-  const known=cause instanceof support.SupportError ||
-    (typeof cause.code==='string'&&cause.code.startsWith('AI_'));
+  const known=cause instanceof support.SupportError;
   const code=known?cause.code:cause.status===401?'SIGN_IN_REQUIRED':'SUPPORT_UNAVAILABLE';
   const status=known?cause.status:cause.status===401?401:503;
   if(status===503)console.error('[PandaStudy support]',code);
@@ -46,7 +44,7 @@ module.exports=async function handler(req,res) {
     await support.ensureSchema();
     if(req.method==='GET') {
       const action=String(req.query?.action||'status');
-      if(action==='status') return res.json({ok:true,isAdmin:support.isAdmin(user),online:await support.online(),aiAvailable:ai.ready(),aiProvider:ai.info().label,aiModel:ai.info().model,aiSupportsImages:ai.info().supportsImages});
+      if(action==='status') return res.json({ok:true,isAdmin:support.isAdmin(user),online:await support.online()});
       if(action==='attachment') {
         const file=await support.attachmentForUser(user,req.query?.id);
         const inline=supportFiles.isImage(file.mime_type);
@@ -65,23 +63,6 @@ module.exports=async function handler(req,res) {
     }
     const input=readBody(req);
     if(input.action==='send') return res.status(201).json({ok:true,...(await support.send(user,input))});
-    if(input.action==='assist') {
-      const msgId=input.messageId;
-      const claim=await support.claimAssist(user,msgId);
-      if(claim.cached) {
-        return res.json({ok:true,cached:true,model:ai.info().model,
-          message:await support.existingAIReply(user,claim.replyId)});
-      }
-      try {
-        const context=await support.aiContext(user,msgId);
-        const response=await ai.diagnose(req,context);
-        const message=await support.finishAssist(user,msgId,response.text);
-        return res.status(201).json({ok:true,model:response.model,message});
-      } catch(cause) {
-        await support.failAssist(user,msgId,cause.code||'AI_ERROR').catch(()=>{});
-        throw cause;
-      }
-    }
     if(input.action==='read') return res.json({ok:true,...(await support.markRead(user,input.conversationId))});
     if(input.action==='presence') return res.json({ok:true,...(await support.heartbeat(user,input.tabId,
       input.active===true))});

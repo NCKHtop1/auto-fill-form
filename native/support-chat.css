@@ -14,18 +14,12 @@
 @media(prefers-reduced-motion:reduce){#ps-support-root *{animation:none!important;transition:none!important}}
 
 
-/* PandaStudy chat v4: attachments, detailed AI answers and explicit opt-in. */
 .ps-support-compose{display:block!important;padding:10px 11px 9px!important;flex:none}
 .ps-support-compose-line{display:flex;align-items:flex-end;gap:7px;width:100%}
 .ps-support-compose-line textarea{min-width:0;flex:1}
 .ps-support-attach{width:36px;height:42px;display:grid;place-items:center;border-radius:11px;border:1px solid #d8e5db;cursor:pointer;font-size:19px;background:#f5faf5;flex:none}
 .ps-support-attach:hover,.ps-support-attach:focus-within{background:#e3f4e5;outline:2px solid #c0decb;outline-offset:1px}
 .ps-support-attach input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.ps-support-ask-ai{border:0;border-radius:10px;min-height:42px;padding:0 10px;color:#fff;background:#275cb2;font-size:11px;font-weight:760;white-space:nowrap;cursor:pointer;flex:none}
-.ps-support-ask-ai:hover{background:#234f96}
-.ps-support-ask-ai:disabled{opacity:.46;cursor:not-allowed}
-.ps-support-ask-ai[hidden]{display:none!important}
-.ps-support-privacy{font-size:10px!important;color:#6e8076;line-height:1.45;margin:7px 0 0!important}
 .ps-support-busy{color:#2162ad;font-size:11px;line-height:1.55;margin:6px 0 0!important}
 .ps-support-busy[hidden],.ps-support-files[hidden]{display:none!important}
 .ps-support-files{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
@@ -35,13 +29,10 @@
 .ps-support-file-link:hover{text-decoration:underline}
 .ps-support-file-image{display:block;margin:7px 0 1px}
 .ps-support-file-thumb{display:block;max-width:100%;max-height:210px;object-fit:contain;border-radius:9px;border:1px solid #d8e4dc}
-.ps-support-ai-bubble{background:#edf4ff;border-color:#d2e0f9;color:#263f66;max-width:95%;align-self:flex-start}
-.ps-support-ai-title{display:block;font-size:11px;color:#2458a1;margin-bottom:8px}
 .ps-support-bubble-body{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
 .ps-support-bubble-body strong{font-weight:800}
 @media(max-width:360px){
  .ps-support-compose-line{gap:4px}
- .ps-support-ask-ai{font-size:10px;padding:0 6px}
  .ps-support-send{min-width:40px}
  .ps-support-attach{width:30px}
 }
@@ -68,17 +59,10 @@
 .ps-support-compose-error[hidden],.ps-support-busy[hidden]{display:none!important}
 .ps-support-compose-line{max-width:100%}
 .ps-support-compose-line textarea{width:100%;min-width:0;flex:1}
-.ps-support-send,.ps-support-ask-ai{flex:none}
+.ps-support-send{flex:none}
 @media(max-width:580px){
  .ps-support-panel{max-width:calc(100vw - 16px)}
  .ps-support-bubble{max-width:93%}
 }
 
 
-/* AI activation state: never show an inert, unexplained button. */
-.ps-support-ask-ai.ps-support-ask-ai-offline{
- background:#657785!important;color:#fff!important;opacity:1!important;cursor:help!important;
-}
-.ps-support-ai-state{padding:8px 10px;border:1px solid #e9d6ae;border-radius:10px;background:#fff9ec;color:#7b511d;font-size:11px;line-height:1.6;margin:8px 0 0!important;overflow-wrap:anywhere}
-.ps-support-ai-state[hidden],.ps-support-ai-setup-link[hidden]{display:none!important}
-.ps-support-ai-setup-link{display:block;color:#185d49;text-decoration:underline;font-size:11px;font-weight:700;padding-top:4px}

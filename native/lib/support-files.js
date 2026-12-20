@@ -17,7 +17,6 @@ const MIME=Object.freeze({
  sav:'application/octet-stream',dta:'application/octet-stream'
 });
 const IMAGES=new Set(['png','jpg','jpeg','webp','gif']);
-const TEXT=new Set(['txt','csv','tsv','json','md','log','sql','py','js','r','do','sps','xml','yaml','yml','ipynb']);
 function err(message) { const e=new Error(message);e.status=400;e.code='BAD_ATTACHMENT';throw e; }
 function cleanFileName(value){
  if(typeof value!=='string'||!value.trim()||value.length>8192)err('Tên tệp đính kèm không hợp lệ.');
@@ -57,17 +56,10 @@ function normalizeAttachments(value) {
     err('Tệp vượt giới hạn 1,25 MB hoặc không hợp lệ.');
   if(!validMagic(bytes,ext))err('Định dạng thực tế của '+name+' không khớp phần mở rộng.');
   total+=bytes.length;if(total>MAX_TOTAL_BYTES)err('Tổng kích thước tệp vượt quá 2,5 MB.');
-  let preview='';
-  if(typeof item.preview==='string'){
-    preview=item.preview.slice(0,12000).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
-  }
-  if(TEXT.has(ext)){
-    if(!preview)preview=bytes.toString('utf8').slice(0,12000);
-  }else if(!['xlsx','xls','xlsm','ods'].includes(ext)){preview='';}
-  return {name,mime:MIME[ext],ext,size:bytes.length,bytes,preview};
+  return {name,mime:MIME[ext],ext,size:bytes.length,bytes};
  });
 }
 function isImage(mime){return Object.values(MIME).includes(mime)&&mime.startsWith('image/');}
 function allowedNames(){return Object.keys(MIME).map(x=>'.'+x).join(',');}
-module.exports={MIME,IMAGES,TEXT,MAX_FILE_BYTES,MAX_FILES,MAX_TOTAL_BYTES,
+module.exports={MIME,IMAGES,MAX_FILE_BYTES,MAX_FILES,MAX_TOTAL_BYTES,
   cleanFileName,normalizeAttachments,isImage,allowedNames};

@@ -11,13 +11,13 @@ const FAQ=[
 ['Nạp tiền và số lượt sử dụng hoạt động thế nào?','Mở mục Nạp tiền trên PandaStudy, xem gói và chi phí hiển thị tại thời điểm thao tác, rồi thực hiện theo thông tin thanh toán chính thức trong trang. Sau khi báo đã chuyển khoản, yêu cầu có thể cần quản trị viên kiểm tra, xác nhận.\nSố dư gắn với tài khoản Google đã xác minh. Không gửi mật khẩu, OTP, ảnh giấy tờ hay thông tin ngân hàng nhạy cảm qua chat. Nếu nạp tiền chưa được cộng, cung cấp mã đơn hàng và thời điểm chuyển khoản để quản trị viên kiểm tra.'],
 ['Tôi không thấy số lượt được cộng sau chuyển khoản?','Kiểm tra bạn đã đăng nhập đúng tài khoản Google sử dụng để tạo đơn. Vào mục Nạp tiền xem trạng thái yêu cầu, số tiền và mã đơn.\nNếu vẫn chờ duyệt, quản trị viên cần xác nhận giao dịch trước khi cộng lượt. Bạn có thể nhắn mã đơn hàng và thời điểm giao dịch tại đây; không gửi mật khẩu, OTP hoặc thông tin thẻ.'],
 ['PandaStudy có hỗ trợ tư vấn SPSS, Stata và Python không?','PandaStudy có blog và các hướng dẫn thực hành phân tích dữ liệu với SPSS, Stata, Python. Bạn có thể đọc các bài trong mục Blog để tìm hiểu cách kiểm tra dữ liệu, xử lý missing, xây dựng lệnh và diễn giải kết quả.\nNếu muốn tư vấn một tình huống cụ thể, hãy mô tả câu hỏi nghiên cứu, loại biến, phần mềm và thông báo lỗi. Tránh gửi dữ liệu cá nhân hoặc toàn bộ dữ liệu khảo sát lên chat.'],
-['Chat với quản trị viên có phải AI trả lời không?','Không. Nút Gửi chuyển tin tới quản trị viên thật. Nút Hỏi AI dùng API AI do quản trị viên cấu hình (Gemini hoặc Groq), các tin trả lời được ghi nhãn Panda AI. FAQ là lời giải thích có sẵn.']
+['Làm sao để nhắn quản trị viên?','Chọn Chat quản trị viên, nhập câu hỏi hoặc đính kèm ảnh rồi nhấn Gửi. Nếu quản trị viên đang ngoại tuyến, bạn có thể quay lại sau để xem phản hồi.']
 ];
 const root=document.createElement('div');root.id='ps-support-root';root.hidden=true;
-root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><div class="ps-support-files" id="psSupportFiles" hidden></div><div class="ps-support-compose-line"><label class="ps-support-attach" title="Đính kèm ảnh hoặc file dữ liệu" aria-label="Đính kèm tệp">📎<input type="file" id="psSupportFileInput" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.tsv,.json,.txt,.xlsx,.xls,.xlsm,.ods,.doc,.docx,.pptx,.md,.log,.sql,.py,.js,.r,.do,.sps,.sav,.dta,.xml,.yaml,.yml,.ipynb"></label><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Mô tả vấn đề, dán ảnh Ctrl+V hoặc đính kèm file…"></textarea><button class="ps-support-send" type="submit">Gửi</button><button class="ps-support-ask-ai" type="button" title="Gửi tin nhắn cho quản trị viên và nhờ Panda AI phân tích chi tiết">✨ Hỏi AI</button></div><p class="ps-support-privacy">Chọn Hỏi AI: nội dung và dữ liệu mẫu được gửi tới dịch vụ AI. Ẩn thông tin nhạy cảm trước khi gửi. Tối đa 2 tệp, 1,25 MB/tệp.</p><p class="ps-support-ai-state" id="psSupportAIState" aria-live="polite" hidden><span class="ps-support-ai-state-label"></span><a class="ps-support-ai-setup-link" href="https://vercel.com/ngochailuong/auto-fill-form/settings/environment-variables" target="_blank" rel="noopener noreferrer" hidden>Thiết lập Gemini / Groq API key</a></p><p class="ps-support-compose-error" role="alert" aria-live="assertive" hidden></p><p class="ps-support-busy" aria-live="polite" hidden></p></form></section>';
+root.innerHTML='<button class="ps-support-launch" type="button" aria-expanded="false" aria-controls="psSupportPanel"><img src="/panda.svg" alt=""><span style="text-align:left"><span class="ps-support-status"><span class="ps-support-dot"></span><span class="ps-support-label">Hỏi đáp & hỗ trợ</span></span><small class="ps-support-caption">Câu hỏi thường gặp · Chat trực tiếp</small></span><span class="ps-support-count" hidden></span></button><section id="psSupportPanel" class="ps-support-panel" role="dialog" aria-label="Trung tâm hỗ trợ PandaStudy" hidden><header class="ps-support-head"><div class="ps-support-head-top"><img src="/panda.svg" alt=""><div><h2>Trung tâm hỗ trợ</h2><p class="ps-support-head-status">Đang kết nối...</p></div><button class="ps-support-close" type="button" aria-label="Đóng cửa sổ">×</button></div><div class="ps-support-tabs" role="tablist" aria-label="Chức năng hỗ trợ"><button type="button" data-support-tab="faq" aria-selected="true">Câu hỏi phổ biến</button><button type="button" data-support-tab="chat" aria-selected="false">Chat quản trị viên</button></div></header><div class="ps-support-content" id="psSupportFaq"></div><div class="ps-support-content" id="psSupportChat" hidden></div><form class="ps-support-compose" id="psSupportCompose" hidden><div class="ps-support-files" id="psSupportFiles" hidden></div><div class="ps-support-compose-line"><label class="ps-support-attach" title="Đính kèm ảnh hoặc file dữ liệu" aria-label="Đính kèm tệp">📎<input type="file" id="psSupportFileInput" multiple accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.tsv,.json,.txt,.xlsx,.xls,.xlsm,.ods,.doc,.docx,.pptx,.md,.log,.sql,.py,.js,.r,.do,.sps,.sav,.dta,.xml,.yaml,.yml,.ipynb"></label><textarea aria-label="Tin nhắn hỗ trợ" maxlength="3000" rows="2" placeholder="Mô tả vấn đề, dán ảnh Ctrl+V hoặc đính kèm file…"></textarea><button class="ps-support-send" type="submit">Gửi</button></div><p class="ps-support-compose-error" role="alert" aria-live="assertive" hidden></p><p class="ps-support-busy" aria-live="polite" hidden></p></form></section>';
 document.body.append(root);
 const $=sel=>root.querySelector(sel), launch=$('.ps-support-launch'),panel=$('.ps-support-panel'),faq=$('#psSupportFaq'),chat=$('#psSupportChat'),compose=$('#psSupportCompose'),textarea=$('textarea');
-let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,aiReady=false,sending=false,aiProvider='Google Gemini',aiSupportsImages=true;
+let admin=false,online=false,opened=false,tab='faq',activeConversation=null,latestMessages=[],hasMore=false,unread=0,loading=false,verified=false,lastReadAt=0,sending=false;
 let pendingFiles=[];
 let refreshQueued=false;
 const tabId=(()=>{try{return crypto.randomUUID()}catch{return 'tab-'+Math.random().toString(36).slice(2).padEnd(18,'0')}})();
@@ -27,7 +27,7 @@ async function request(action,method='GET',params={}) {
  let url='/api/support-chat';
  const opt={credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}};
  // Bounded request time so a hung upload cannot lock the form indefinitely.
- opt.signal=AbortSignal.timeout(action==='assist'?55000:method==='POST'?35000:18000);
+ opt.signal=AbortSignal.timeout(method==='POST'?35000:18000);
  if(method==='GET'){url+='?'+new URLSearchParams({action,...params})}else{opt.method='POST';opt.headers['Content-Type']='application/json';opt.body=JSON.stringify({action,...params})}
  let response;
  try{response=await fetch(url,opt);}
@@ -50,23 +50,6 @@ function renderStatus(){
  $('.ps-support-head-status').textContent=online?'● Quản trị viên đang trực tuyến':'Quản trị viên đang offline · Vẫn nhận tin nhắn';
  const badge=$('.ps-support-count');badge.hidden=unread<=0;badge.textContent=unread>99?'99+':String(unread);
  if(admin){root.querySelector('[data-support-tab="chat"]').textContent='Hộp thư quản trị'+(unread?' ('+unread+')':'');}
- $('.ps-support-ask-ai').hidden=false;
- $('.ps-support-ask-ai').textContent=admin?'✨ Gửi & AI':'✨ Hỏi AI';
- // When direct API key is missing, keep this button clickable to explain setup.
- // Never silently disable Hỏi AI without explaining why.
- $('.ps-support-ask-ai').disabled=sending;
- $('.ps-support-ask-ai').classList.toggle('ps-support-ask-ai-offline',!aiReady);
- $('.ps-support-ask-ai').title=aiReady?'Gửi tin và nhận hướng dẫn từ Panda AI':'Xem vì sao Panda AI chưa sẵn sàng';
- const availability=$('#psSupportAIState');
- availability.hidden=aiReady;
- $('.ps-support-ai-state-label').textContent=admin?
-  'Panda AI chưa có API key. Quản trị viên hãy thêm GEMINI_API_KEY hoặc GROQ_API_KEY vào Vercel Environment Variables.':
-  'Panda AI chưa được cấu hình API key. Bạn vẫn có thể gửi ảnh/file và nhắn quản trị viên.';
- $('.ps-support-ai-setup-link').hidden=!(admin&&!aiReady);
- $('.ps-support-privacy').textContent=admin?
-    'Gửi: trả lời người dùng. Gửi & AI: chỉ phân tích tin/file do chính bạn gửi, không tự chuyển dữ liệu người dùng cho AI. Ẩn thông tin nhạy cảm.':
-    'Gửi: nhắn quản trị viên. Hỏi AI: phân tích tin và ảnh/file bạn đã gửi gần đây (2 giờ), kể cả khi ô nhập trống. Ẩn dữ liệu nhạy cảm; tối đa 2 tệp, 1,25 MB/tệp.';
-  if(aiReady&&!aiSupportsImages) $('.ps-support-privacy').textContent='Panda AI đang dùng '+aiProvider+' chỉ hỗ trợ văn bản. Ảnh/PDF không được đọc trực tiếp; hãy mô tả lỗi hoặc gửi CSV.';
 }
 function faqList(){
  faq.replaceChildren();
@@ -90,9 +73,8 @@ function showTab(next){
 function fmt(date){try{return new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}).format(new Date(date))}catch{return ''}}
 function bubble(msg){
  const mine=admin?msg.sender_role==='admin':msg.sender_role==='user';
- const ai=msg.sender_role==='ai';
- const b=el('div','ps-support-bubble'+(mine?' mine':'')+(ai?' ps-support-ai-bubble':''));
- if(ai)b.append(el('strong','ps-support-ai-title','✨ Panda AI · Gợi ý chẩn đoán (có thể cần kiểm tra lại)'));
+ const b=el('div','ps-support-bubble'+(mine?' mine':''));
+ if(!['admin','user'].includes(msg.sender_role))b.append(el('strong','','Phản hồi tự động trước đây'));
  const body=el('div','ps-support-bubble-body');
  String(msg.body||'').split(/(\*\*[^*]+\*\*)/g).forEach(part=>{
    if(part.startsWith('**')&&part.endsWith('**'))body.append(el('strong','',part.slice(2,-2)));
@@ -173,8 +155,8 @@ async function refreshChat(){
 }
 async function refreshStatus(){
  try{
-  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;aiReady=!!data.aiAvailable;aiProvider=data.aiProvider||'AI';aiSupportsImages=data.aiSupportsImages!==false;verified=true;renderStatus();
- }catch(e){online=false;verified=false;aiReady=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
+  const data=await request('status');online=!!data.online;admin=!!data.isAdmin;verified=true;renderStatus();
+ }catch(e){online=false;verified=false;renderStatus();if(opened&&tab==='chat')chatLoading(errorText(e))}
 }
 async function pulse(){
  if(!admin||document.visibilityState==='hidden')return;
@@ -227,61 +209,21 @@ function base64(bytes){
 }
 async function prepareAttachment(file){
  const buffer=await file.arrayBuffer(),bytes=new Uint8Array(buffer);
- const ext=file.name.split('.').pop().toLowerCase();
- let preview='';
- if(['csv','tsv','json','txt','md','log','sql','py','js','r','do','sps','xml','yaml','yml','ipynb'].includes(ext)){
-   preview=new TextDecoder('utf-8').decode(bytes).slice(0,12000);
- }else if(['xlsx','xls','xlsm','ods'].includes(ext)&&window.XLSX?.read){
-   try{
-     const book=window.XLSX.read(bytes,{type:'array',cellDates:true});
-     const name=book.SheetNames[0],sheet=book.Sheets[name];
-     const rows=window.XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''});
-     preview='Sheet: '+name+'\n'+rows.slice(0,35).map(row=>row.slice(0,16).map(x=>String(x).slice(0,100)).join(' | ')).join('\n');
-     preview=preview.slice(0,12000);
-   }catch{preview='';}
- }
- return {name:safeFileName(file.name),data:base64(bytes),preview};
+ return {name:safeFileName(file.name),data:base64(bytes)};
 }
-async function callPandaAI(messageId){
- showBusy('Panda AI đang phân tích câu hỏi, ảnh và file gần đây…');
- try{
-   await request('assist','POST',{messageId:String(messageId)});
-   await refreshChat();
- }catch(error){
-   showError(new Error('Panda AI chưa trả lời: '+errorText(error)));
- }
-}
-async function sendWithMode(askAI){
+async function sendMessage(){
  if(sending)return;
  const message=textarea.value.trim(),hasFiles=pendingFiles.length>0;
- if(!message&&!hasFiles&&!askAI)return;
+ if(!message&&!hasFiles)return;
  if(admin&&!activeConversation){showError(new Error('Hãy chọn cuộc trò chuyện cần hỗ trợ.'));return}
- if(askAI&&!aiReady){
-  showError(new Error(admin?
-    'Panda AI chưa có API key. Hãy tạo key từ Google AI Studio hoặc Groq, thêm GEMINI_API_KEY hoặc GROQ_API_KEY vào Vercel Environment Variables, rồi deploy lại. Không cần AI Gateway.':
-    'Panda AI hiện chưa được quản trị viên kích hoạt. Bạn có thể bấm Gửi để nhắn ảnh/file cho quản trị viên, hoặc xem Câu hỏi phổ biến để tự kiểm tra lỗi.'));
-  return;
- }
- // If a user first sends a screenshot, then clicks Hỏi AI with an empty input,
- // use that last original message rather than silently doing nothing.
- const existing=askAI&&!message&&!hasFiles?
-   [...latestMessages].reverse().find(msg=>msg.sender_role===(admin?'admin':'user')):null;
- if(askAI&&!message&&!hasFiles&&!existing){
-   showError(new Error('Hãy gửi một tin nhắn hoặc ảnh trước, rồi chọn Hỏi AI.'));return;
- }
  clearError();
  sending=true;$('.ps-support-send').disabled=true;renderStatus();
  try{
-   if(existing){
-     await callPandaAI(existing.id);
-   }else{
      showBusy(hasFiles?'Đang kiểm tra và gửi tệp đính kèm…':'Đang gửi tin nhắn…');
      const attachments=await Promise.all(pendingFiles.map(prepareAttachment));
-     const sent=await request('send','POST',{message,attachments,...(admin?{conversationId:activeConversation}:{})});
+     await request('send','POST',{message,attachments,...(admin?{conversationId:activeConversation}:{})});
      textarea.value='';pendingFiles=[];renderPendingFiles();
      await refreshChat();
-     if(askAI)await callPandaAI(sent.message.id);
-   }
  }catch(error){
    showError(error);
  }finally{
@@ -307,8 +249,7 @@ panel.addEventListener('drop',event=>{
  event.preventDefault();if(tab!=='chat')showTab('chat');
  addFiles([...event.dataTransfer.files]);
 });
-$('.ps-support-ask-ai').addEventListener('click',()=>sendWithMode(true));
-compose.addEventListener('submit',event=>{event.preventDefault();sendWithMode(false)});
+compose.addEventListener('submit',event=>{event.preventDefault();sendMessage()});
 
 textarea.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();compose.requestSubmit()}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&opened)toggle()});

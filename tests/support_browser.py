@@ -16,12 +16,12 @@ server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Quiet,directory=str
 Thread(target=server.serve_forever,daemon=True).start()
 url=f"http://127.0.0.1:{server.server_address[1]}"
 rows=[]
-state={"online":False,"counter":0,"uploads":[],"ai_calls":0}
+state={"online":False,"counter":0,"uploads":[]}
 def next_message(role,body,attachments=None):
     state["counter"]+=1
     return {"id":state["counter"],"sender_role":role,"body":body,"attachments":attachments or [],"created_at":"2026-12-14T10:20:00.000Z"}
 
-def page_for(browser,role,width,ai_available=True,ai_denied=False):
+def page_for(browser,role,width):
     context=browser.new_context(viewport={"width":width,"height":850})
     page=context.new_page()
     errors=[]
@@ -36,7 +36,7 @@ def page_for(browser,role,width,ai_available=True,ai_denied=False):
         action=data.get("action") or params.get("action",["status"])[0]
         result={"ok":True}
         if action=="status":
-            result.update({"isAdmin":role=="admin","online":state["online"],"aiAvailable":ai_available,"aiProvider":"Google Gemini","aiModel":"gemini-3.5-flash-lite","aiSupportsImages":True})
+            result.update({"isAdmin":role=="admin","online":state["online"]})
         elif action=="presence":
             if role!="admin":
                 route.fulfill(status=403,content_type="application/json",body='{"ok":false,"error":"Forbidden"}')
@@ -59,16 +59,6 @@ def page_for(browser,role,width,ai_available=True,ai_denied=False):
             msg=next_message(role,data.get("message",""),attachments)
             rows.append(msg)
             result.update({"conversationId":"1","message":msg})
-        elif action=="assist":
-            state["ai_calls"]+=1
-            if ai_denied:
-                route.fulfill(status=503,content_type="application/json",
-                  body=json.dumps({"ok":False,"code":"AI_PROVIDER_GEMINI_403_PERMISSION_DENIED",
-                    "error":"Google Gemini API từ chối xác thực hoặc quyền sử dụng. Kiểm tra GEMINI_API_KEY."},ensure_ascii=False))
-                return
-            msg=next_message("ai","**1. Mình hiểu vấn đề:** lỗi nhập Excel.\n**2. Nguyên nhân có thể:** sai tên cột.\n**3. Bạn hãy kiểm tra:** so tên cột với câu hỏi, sửa ánh xạ rồi thử lại.")
-            rows.append(msg)
-            result.update({"model":"google/gemini-3-flash","message":msg})
         elif action=="read":
             result.update({"read":True})
         else:
@@ -112,17 +102,14 @@ try:
         user.locator(".ps-support-launch").click()
         user.get_by_role("button",name="Chat quản trị viên").click()
         user.locator("#psSupportChat").get_by_text("Mình sẽ hướng dẫn bạn từng bước.", exact=False).wait_for(state="visible", timeout=12000)
-        # Upload CSV and request detailed AI diagnosis. All network operations are mocked.
         user.locator("#psSupportFileInput").set_input_files({"name":"data.csv","mimeType":"text/csv","buffer":b"column,value\nA,7\n"})
         assert user.locator(".ps-support-file-chip").count()==1
         user.locator(".ps-support-compose textarea").fill("Mình tải CSV nhưng tên cột không khớp")
-        user.locator(".ps-support-ask-ai").click()
-        user.locator("#psSupportChat").get_by_text("Mình hiểu vấn đề:",exact=False).wait_for(state="visible",timeout=12000)
-        assert state["ai_calls"]==1
+        user.locator(".ps-support-send").click()
+        user.locator("#psSupportChat").get_by_text("Mình tải CSV nhưng tên cột không khớp").wait_for()
         assert len(state["uploads"])==1
         assert state["uploads"][0]["name"]=="data.csv"
-        assert "column,value" in state["uploads"][0].get("preview","")
-        assert user.locator(".ps-support-ai-bubble").count()==1
+        assert "preview" not in state["uploads"][0]
         # Paste a screenshot into the chat input (no native file picker needed).
         user.locator(".ps-support-compose textarea").evaluate("""el => {
            const data=new DataTransfer();
@@ -136,16 +123,6 @@ try:
         assert len(state["uploads"])==2
         assert state["uploads"][1]["name"].startswith("anh-dan-")
         assert state["uploads"][1]["name"].endswith(".png")
-        # User previously uploaded a screenshot and their input is now empty:
-        # Hỏi AI should analyze the previous message instead of silently ignoring the click.
-        before_ai=state["ai_calls"]
-        before_rows=len([r for r in rows if r["sender_role"]=="user"])
-        user.locator(".ps-support-compose textarea").fill("")
-        user.locator(".ps-support-ask-ai").click()
-        user.wait_for_function("window.performance.now()>0")  # Let the mocked request settle.
-        user.locator(".ps-support-ai-bubble").nth(1).wait_for(state="visible",timeout=12000)
-        assert state["ai_calls"]==before_ai+1
-        assert len([r for r in rows if r["sender_role"]=="user"])==before_rows
         # A long pasted filename must retain its extension and never widen the widget.
         payload=bytes([137,80,78,71,13,10,26,10])+b'A'*48
         user.locator("#psSupportFileInput").set_input_files({
@@ -160,63 +137,8 @@ try:
         assert state["uploads"][-1]["name"].endswith(".png")
         assert len(state["uploads"][-1]["name"])<140
         assert user.locator(".ps-support-panel").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
-        # Admins can request AI on a message THEY wrote without forwarding user files.
-        assert admin.locator(".ps-support-ask-ai").is_visible()
-        admin.locator(".ps-support-compose textarea").fill("Các bước xử lý lỗi vừa rồi?")
-        admin.locator(".ps-support-ask-ai").click()
-        admin.wait_for_function("document.querySelectorAll('#psSupportChat .ps-support-ai-bubble').length >= 3",timeout=12000)
-        assert state["ai_calls"]==before_ai+2
-        # Production-like case: no direct provider API key is configured. AI button must
-        # NOT be disabled or silently ignore a click, and no AI call is sent.
-        offline_context,offline,offline_errors=page_for(browser,"user",390,ai_available=False)
-        offline.locator(".ps-support-launch").click()
-        offline.get_by_role("button",name="Chat quản trị viên").click()
-        offline.locator(".ps-support-compose textarea").wait_for(state="visible",timeout=12000)
-        assert offline.locator(".ps-support-ask-ai").is_enabled()
-        assert offline.locator("#psSupportAIState").is_visible()
-        offline_ai_before=state["ai_calls"]
-        offline.locator(".ps-support-ask-ai").click()
-        offline.get_by_text("Panda AI chưa được cấu hình API key",exact=False).wait_for(state="visible",timeout=12000)
-        assert state["ai_calls"]==offline_ai_before
-        # Uploading a data file and regular chat must STILL work without AI.
-        file_before=len(state["uploads"])
-        offline.locator("#psSupportFileInput").set_input_files({
-          "name":"kiem-tra.csv","mimeType":"text/csv","buffer":b"column,value\nA,1\n"
-        })
-        offline.locator(".ps-support-compose textarea").fill("Kiểm tra upload khi AI chưa kích hoạt")
-        offline.locator(".ps-support-send").click()
-        offline.get_by_text("Kiểm tra upload khi AI chưa kích hoạt",exact=False).wait_for(state="visible",timeout=12000)
-        assert len(state["uploads"])==file_before+1
-        assert state["uploads"][-1]["name"]=="kiem-tra.csv"
-        assert offline.locator(".ps-support-panel").evaluate("(e)=>e.scrollWidth<=e.clientWidth+1")
-        admin_off_context,admin_off,admin_off_errors=page_for(browser,"admin",1280,ai_available=False)
-        admin_off.locator(".ps-support-launch").click()
-        admin_off.get_by_role("button",name="Hộp thư quản trị").click()
-        admin_off.get_by_role("button",name="student@example.test").click()
-        admin_off.locator(".ps-support-compose textarea").wait_for(state="visible",timeout=12000)
-        assert admin_off.locator(".ps-support-ask-ai").is_enabled()
-        assert admin_off.locator(".ps-support-ai-setup-link").is_visible()
-        admin_off.locator(".ps-support-ask-ai").click()
-        admin_off.locator(".ps-support-compose-error").get_by_text("Panda AI chưa có API key",exact=False).wait_for(state="visible",timeout=12000)
-        assert state["ai_calls"]==offline_ai_before
-        assert not offline_errors,offline_errors
-        assert not admin_off_errors,admin_off_errors
-        admin_off_context.close()
-        offline_context.close()
-        # If the API key is configured but the provider rejects permission
-        # with 403, show the backend's explanation without swallowing the error.
-        denied_context,denied,denied_errors=page_for(browser,"user",390,ai_available=True,ai_denied=True)
-        denied.locator(".ps-support-launch").click()
-        denied.get_by_role("button",name="Chat quản trị viên").click()
-        denied.locator(".ps-support-compose textarea").fill("Tại sao nhập Excel không được?")
-        calls_before=state["ai_calls"]
-        denied.locator(".ps-support-ask-ai").click()
-        denied.get_by_text("Google Gemini API từ chối xác thực",exact=False).wait_for(state="visible",timeout=12000)
-        assert state["ai_calls"]==calls_before+1
-        assert denied.locator(".ps-support-ask-ai").is_enabled()
-        assert denied.locator(".ps-support-send").is_enabled()
-        assert not denied_errors,denied_errors
-        denied_context.close()
+        for page in (admin,user):
+            assert page.locator(".ps-support-compose-line button").all_text_contents()==["Gửi"]
         assert not user_errors,user_errors
         assert not admin_errors,admin_errors
         print("PASS PandaStudy support widget: FAQ, chat, admin reply, online presence and mobile")
