@@ -549,6 +549,27 @@ function copyField(place,label,value){
  line.append(node('span','',label),node('strong','',value),copy);place.append(line);
 }
 const labels={new:'Đã tiếp nhận',contacted:'Đang liên hệ',fulfilled:'Đã mở tải',closed:'Đã đóng'};
+window.PandaShop = {
+ async history(email){
+  const data=await api('myInquiries');
+  if(data.email!==email)throw Error('Tài khoản đã thay đổi. Vui lòng tải lại trang.');
+  return data.requests.map(r=>{
+   const step=stepOf(r),buy=r.kind==='buy',paused=buy&&((step===2&&(!data.bank||!r.available))||(step===5&&!r.available));
+   return {title:orderTitle(r),code:code(r.id),createdAt:r.createdAt,priceVnd:r.priceVnd,
+    pending:['new','contacted'].includes(r.status),
+    label:paused?'Tạm dừng':buy?['Đã đóng','','Chờ chuyển khoản','Cần gửi biên lai','Chờ đối soát','Đã mở tải'][step]:labels[r.status],
+    next:paused?'Xem hỗ trợ':buy&&['','','Tiếp tục thanh toán','Gửi biên lai','Xem đối soát','Tải tài liệu'][step],
+    async resume(valid,close){
+     const latest=await loadMyOrders();
+     if(!valid())return;
+     const order=latest.requests.find(x=>x.id===r.id);
+     if(latest.email!==email||!order)throw Error('Không tìm thấy đơn trong tài khoản này.');
+     close();
+     await resumeOrder(order,true);
+    }};
+  });
+ }
+};
 async function loadMyOrders(){
  const version=++fetchVersion;
  const result=await api('myInquiries');
@@ -559,7 +580,7 @@ async function loadMyOrders(){
   if(order.kind==='buy'&&order.status!=='closed'&&!activeOrders.has(order.resourceId))activeOrders.set(order.resourceId,order);
  }
  updateButtons();
- const place=$('#psMyDataOrders');place.replaceChildren();
+ const place=orders.querySelector('#psMyDataOrders');place.replaceChildren();
  const pending=result.requests.find(r=>r.kind==='buy'&&['new','contacted'].includes(r.status))||
   result.requests.find(r=>r.kind==='buy'&&r.status==='fulfilled'&&r.available);
  for(const banner of document.querySelectorAll('.ps-resume')){

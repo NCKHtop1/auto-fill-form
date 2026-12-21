@@ -168,7 +168,7 @@ try:
     page.route("**/api/qa-status**",lambda r:r.fulfill(status=200,content_type="application/json",
          body=json.dumps({"ok":True,"canSend":True,"configured":True,"signedIn":True,
            "formAllowed":True,"accessMode":"public","reasons":[]})))
-    # Render the standalone promo with a deterministic profile. No order is
+    # Render the account bar with a deterministic profile. No order is
     # created; the local admin fixture only supports the existing blog checks.
     page.route("**/api/billing?action=profile",lambda r:r.fulfill(status=200,content_type="application/json",
          body=json.dumps({"ok":True,"billingEnabled":True,"configured":True,"purchasesEnabled":True,
@@ -200,7 +200,7 @@ try:
     visible_h1=page.locator("h1:visible").count()
     check("UX-004","Nội dung","P2",visible_h1==1,
           "Trang chủ có 1 H1 hiển thị; thực tế="+str(visible_h1))
-    promo_cta=page.locator(".pb-promo-strip .pb-button-primary")
+    promo_cta=page.locator(".pb-account-bar .pb-button-primary")
     promo_cta.wait_for(state="visible")
     for state in ["default","hover","keyboard-focus"]:
         if state == "hover":
@@ -225,7 +225,7 @@ try:
     # Viewing package options is read-only. Stop before create-order controls.
     for modal_width in [1440,390]:
         page.set_viewport_size({"width":modal_width,"height":900 if modal_width==1440 else 844})
-        page.locator(".pb-promo-strip .pb-button-primary").click()
+        page.locator(".pb-account-bar .pb-button-primary").click()
         dialog=page.get_by_role("dialog",name="Mua thêm phiếu")
         dialog.wait_for(state="visible")
         page.get_by_text("Chưa có đơn mua phiếu.",exact=True).wait_for(state="visible")

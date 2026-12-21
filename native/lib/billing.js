@@ -348,10 +348,10 @@ async function applyActivePromotions(customer) {
 }
 async function listMyPromotionGrants(customerId) {
   try {
-    const result=await db.query(`SELECT p.*,g.granted_at FROM ps_billing_promotion_grants g
+    const result=await db.query(`SELECT p.*,g.credits AS received_credits,g.granted_at FROM ps_billing_promotion_grants g
       JOIN ps_billing_promotions p ON p.id=g.promotion_id
       WHERE g.customer_id=$1 ORDER BY g.granted_at DESC LIMIT 20`,[customerId]);
-    return result.rows.map(row=>({...promotionView(row),grantedAt:asDate(row.granted_at)}));
+    return result.rows.map(row=>({...promotionView(row),credits:number(row.received_credits),grantedAt:asDate(row.granted_at)}));
   } catch (error) {
     if (['42P01','42703'].includes(error.code)) return [];
     throw error;
@@ -970,3 +970,4 @@ module.exports = {BillingError,UNIT_PRICE_VND,MAX_TOPUP_CREDITS,TOPUP_PACKAGES,
   createOrder,getOrder,listMyOrders,submitPaid,approveOrder,rejectOrder,listAdminTopups,listAdminUsers,listAdminMetrics,
   listAdminCommerce,saveAdminPackage,saveAdminPromotion,
   reserveSubmission,settleSubmission,resolveOperation};
+

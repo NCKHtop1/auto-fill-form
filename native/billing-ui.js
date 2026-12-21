@@ -5,7 +5,7 @@
     intent: null, poll: null, refreshPromise: null, ordersLoaded: false, previousFocus: null,
     adminPending: null, selectedPackageId: 'popular' };
   const labels = { pending_payment: 'Chờ chuyển khoản', pending_review: 'Chờ duyệt', approved: 'Đã cộng phiếu', rejected: 'Cần xử lý' };
-  let host, overlay, content, message, oldOverflow, promo;
+  let host, overlay, content, message, oldOverflow;
   const number = value => Number(value || 0).toLocaleString('vi-VN');
   const money = value => number(value) + ' đ';
   const node = (tag, klass, text) => {
@@ -78,42 +78,6 @@
   }
   function packageById(id) { return packages().find(item => item.id === id) || null; }
   function popularPackage() { return packages().find(item => item.popular) || packages()[0] || null; }
-  function renderPromo() {
-    promo?.remove(); promo = null;
-    const profile = state.profile;
-    if (!profile?.signedIn) return;
-    try { if (sessionStorage.getItem('pandastudy-topup-promo-dismissed') === '1') return; } catch (_) {}
-    const activePromotion = Array.isArray(profile.activePromotions) ? profile.activePromotions[0] : null;
-    const granted = activePromotion && Array.isArray(profile.promotionGrants)
-      ? profile.promotionGrants.find(item => item.id === activePromotion.id)
-      : null;
-    const offer = profile.purchasesEnabled ? popularPackage() : null;
-    if (!activePromotion && !offer) return;
-    promo = node('aside', 'pb-promo-strip');
-    promo.setAttribute('aria-label', activePromotion ? 'Ưu đãi trải nghiệm PandaStudy' : 'Ưu đãi nạp phiếu');
-    const copy = node('div', 'pb-promo-copy');
-    if (activePromotion) {
-      const ends = activePromotion.endsAt ? new Date(activePromotion.endsAt) : null;
-      const until = ends && !Number.isNaN(ends.getTime()) ? ' · đến hết ' + ends.toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '';
-      copy.append(
-        node('strong','',granted ? '🎁 Đã nhận +' + number(activePromotion.credits) + ' phiếu trải nghiệm' : '🎁 ' + activePromotion.name),
-        node('span','',(granted ? 'Ưu đãi đã được cộng một lần vào tài khoản của bạn.' : (activePromotion.description || 'Đăng nhập trong thời gian ưu đãi để nhận phiếu.')) + until)
-      );
-    } else {
-      copy.append(node('strong', '', '⭐ Gói ' + offer.name + ': ' + number(offer.credits) + ' phiếu · ' + money(offer.priceVnd)),
-        node('span', '', offer.discountPercent ? 'Tiết kiệm ' + offer.discountPercent + '% so với mua lẻ.' : 'Nạp trước để không gián đoạn khi gửi dữ liệu.'));
-    }
-    const actions = node('div', 'pb-promo-actions');
-    if (offer) actions.append(button('Xem các gói', () => openPurchase({packageId:offer.id}), true));
-    const dismiss = button('×', () => {
-      try { sessionStorage.setItem('pandastudy-topup-promo-dismissed','1'); } catch (_) {}
-      promo?.remove(); promo = null;
-    });
-    dismiss.classList.add('pb-promo-dismiss'); dismiss.setAttribute('aria-label','Ẩn thông báo ưu đãi');
-    actions.append(dismiss); promo.append(copy,actions);
-    (document.querySelector('.topbar') || host)?.insertAdjacentElement('afterend',promo);
-  }
-
   async function refreshAdminPending(profile) {
     if (!profile?.user?.isAdmin) { state.adminPending = null; return; }
     try {
@@ -127,58 +91,175 @@
       state.adminPending = null;
     }
   }
+  let hub, quick, generation = 0;
+  function deals(p) {
+    return p.billingEnabled && p.configured && p.purchasesEnabled
+      ? packages().filter(x => x.listPriceVnd > x.priceVnd && x.discountPercent > 0) : [];
+  }
   function renderBar() {
     if (!host) return;
-    const profile = state.profile;
-    // The account bar is now part of the authenticated shell, not merely a
-    // billing advertisement. It stays visible even while top-ups are paused.
-    host.hidden = !profile?.signedIn;
+    const p = state.profile;
+    host.hidden = !p?.signedIn;
     host.replaceChildren();
+    if (!quick) {
+      quick = node('button','btn btn-primary','Tài khoản');
+      quick.type = 'button';
+      quick.setAttribute('aria-haspopup','dialog');
+      quick.onclick = () => account();
+      document.querySelector('.nav-actions')?.append(quick);
+    }
+    quick.hidden = host.hidden;
+    document.body.classList.toggle('pb-signed', !host.hidden);
     if (host.hidden) return;
-    const copy = node('div', 'pb-account-copy');
-    const actions = node('div', 'pb-actions');
-    copy.append(node('span', 'pb-account-email pb-small pb-muted', profile.user?.email || 'Đã đăng nhập Google'));
-
-    if (!profile.billingEnabled) {
-      copy.prepend(node('span', 'pb-account-title', 'Tài khoản PandaStudy'));
-      copy.append(node('span', 'pb-account-email pb-small pb-muted', 'Hệ thống phiếu đang được quản trị viên chuẩn bị.'));
-    } else if (!profile.configured) {
-      copy.prepend(node('span', 'pb-account-title', 'Tài khoản PandaStudy'));
-      copy.append(node('span', 'pb-account-email pb-small pb-muted', 'Số dư tạm thời chưa tải được. Chưa chuyển khoản lúc này.'));
-      actions.append(button('Kiểm tra lại', () => refresh()));
-    } else {
-      copy.prepend(node('span', 'pb-account-title', number(profile.availableCredits) + ' phiếu khả dụng'));
-      if (Number(profile.reservedCredits) > 0) copy.append(node('span', 'pb-small pb-muted', ' · ' + number(profile.reservedCredits) + ' phiếu đang chờ đối chiếu'));
-      const activePromo = Array.isArray(profile.activePromotions) ? profile.activePromotions[0] : null;
-      if (activePromo && Array.isArray(profile.promotionGrants) && profile.promotionGrants.some(item => item.id === activePromo.id))
-        copy.append(node('span','pb-account-email pb-small pb-muted','🎁 Đã nhận +' + number(activePromo.credits) + ' phiếu · ' + activePromo.name));
-      if (profile.purchasesEnabled === false) copy.append(node('span', 'pb-account-email pb-small pb-muted', 'Mua phiếu mới đang tạm dừng. Số phiếu hiện có được giữ nguyên.'));
-      else actions.append(button('Nạp phiếu', openPurchase, true));
-      actions.append(button('Lịch sử nạp', () => openPurchase({ showOrders: true })));
-    }
-
-    if (profile.user?.isAdmin) {
-      copy.append(node('span', 'pb-account-email pb-small pb-muted', 'Quyền: quản trị viên PandaStudy'));
-      const pending = Number.isInteger(state.adminPending) ? state.adminPending : null;
-      const label = pending === null ? 'Quản trị nạp' : (pending > 0 ? 'Quản trị nạp · ' + pending + ' chờ duyệt' : 'Quản trị nạp · không có đơn chờ');
-      const admin = node('a', 'pb-button', label);
-      admin.href = '/admin-topups.html'; admin.target = '_blank'; admin.rel = 'noopener';
-      actions.append(admin);
-    }
-    actions.append(button('Đăng xuất', logout));
+    const copy = node('div','pb-account-copy'), actions = node('div','pb-actions');
+    const ready = p.billingEnabled && p.configured;
+    copy.append(node('strong','pb-account-title',ready ? number(p.availableCredits)+' phiếu khả dụng' : 'Tài khoản PandaStudy'),
+      node('span','pb-account-email pb-small pb-muted',p.user.email));
+    if (p.reservedCredits > 0) copy.append(node('span','pb-small',number(p.reservedCredits)+' phiếu chờ đối chiếu'));
+    if (!p.billingEnabled) copy.append(node('span','pb-small','Hệ thống phiếu đang được chuẩn bị.'));
+    else if (!ready) copy.append(node('span','pb-small','Chưa tải được số dư. Vui lòng chưa chuyển khoản.'));
+    else if (!p.purchasesEnabled) copy.append(node('span','pb-small','Tạm dừng nạp phiếu.'));
+    const offers = button('Ưu đãi', () => account(true));
+    const max = Math.max(0,...deals(p).map(x => x.discountPercent));
+    if (max) offers.append(node('small','pb-discount','Tới '+max+'%'));
+    actions.append(button('Đơn hàng', () => account()), offers);
+    if (ready && p.purchasesEnabled) actions.append(button('Nạp phiếu', () => openPurchase(), true));
+    else if (p.billingEnabled && !ready) actions.append(button('Thử lại', refresh));
     host.append(copy, actions);
-    if (profile.purchasesEnabled) {
-      const offer = popularPackage();
-      if (offer) {
-        const hint = node('div', 'pb-account-offer');
-        const low = Number(profile.availableCredits) <= 10;
-        hint.append(node('strong', '', low ? 'Sắp hết phiếu?' : 'Gợi ý tiết kiệm'),
-          node('span', '', number(offer.credits) + ' phiếu · ' + money(offer.priceVnd) + (offer.discountPercent ? ' · giảm ' + offer.discountPercent + '%' : '')));
-        const cta = button(low ? 'Nạp trước' : 'Xem gói', () => openPurchase({packageId:offer.id}), true);
-        hint.append(cta); host.append(hint);
-      }
+  }
+  function account(offers = false) {
+    const p = state.profile;
+    if (!p?.signedIn) return;
+    if (!hub) {
+      hub = node('dialog','pb-hub');
+      hub.setAttribute('aria-label','Tài khoản PandaStudy');
+      document.body.append(hub);
+      hub.addEventListener('close', () => { if (!hub.open) { generation++; hub.replaceChildren(); } });
     }
-    renderPromo();
+    const turn = ++generation;
+    const head = node('header','pb-hub-row'), info = node('div');
+    info.append(node('strong','','Tài khoản PandaStudy'), node('small','pb-muted',p.user.email));
+    const exit = button('×', () => hub.close());
+    exit.setAttribute('aria-label','Đóng tài khoản');
+    head.append(info,exit);
+    const tabs = node('div','pb-switch'), panel = node('div','pb-list');
+    panel.setAttribute('aria-live','polite');
+    for (const [label,value] of [['Đơn hàng',false],['Ưu đãi',true]]) {
+      const tab = button(label, () => account(value));
+      tab.setAttribute('aria-pressed',String(value === offers));
+      tabs.append(tab);
+    }
+    const foot = node('div','pb-actions');
+    if (p.user.isAdmin) {
+      const admin = node('a','pb-button','Quản trị nạp'+(state.adminPending ? ' · '+state.adminPending+' chờ duyệt' : ''));
+      admin.href = '/admin-topups.html';
+      foot.append(admin);
+    }
+    foot.append(button('Đăng xuất',logout));
+    hub.replaceChildren(head,tabs,panel,foot);
+    if (!hub.open) hub.showModal();
+    tabs.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    hub.scrollTop = 0;
+    if (offers) showOffers(panel,p);
+    else showHistory(panel,p,turn);
+  }
+  function card(title,detail,tag,action) {
+    const row = node('article','pb-hub-row'), copy = node('div');
+    if (tag) copy.append(node('small','pb-tag',tag));
+    copy.append(node('strong','',title),node('small','pb-muted',detail));
+    row.append(copy);
+    if (action) row.append(action);
+    return row;
+  }
+  function sample() {
+    const link = node('a','pb-button','Tải CSV mẫu');
+    link.href = '/samples/pandastudy_spss_demo_synthetic.csv';
+    link.download = '';
+    return card('Thử phân tích với SPSS','120 dòng dữ liệu mô phỏng để luyện tập.','Miễn phí',link);
+  }
+  function showOffers(panel,p) {
+    const grants = p.promotionGrants || [];
+    for (const promo of p.activePromotions || []) {
+      if (grants.some(g => g.id === promo.id)) continue;
+      const end = promo.endsAt ? ' · Kết thúc '+stamp(promo.endsAt) : '';
+      panel.append(card(promo.name,(promo.description || '')+end,'Đang diễn ra'));
+    }
+    const sale = deals(p);
+    if (sale.length) {
+      panel.append(node('strong','','Gói phiếu cho Google Form'),
+        node('small','pb-muted','Mức tiết kiệm so với giá niêm yết của từng gói.'));
+      for (const x of sale) panel.append(card(number(x.credits)+' phiếu · '+money(x.priceVnd),
+        'Tiết kiệm '+money(x.listPriceVnd-x.priceVnd),'Giảm '+x.discountPercent+'%',
+        button('Chọn gói', () => { hub.close(); openPurchase({packageId:x.id}); })));
+    } else if (!panel.childElementCount) panel.append(node('span','','Hiện chưa có chương trình mới.'));
+    panel.append(sample());
+    for (const g of grants) panel.append(card(g.name,stamp(g.grantedAt),'Đã cộng +'+number(g.credits)+' phiếu'));
+  }
+  async function showHistory(panel,p,turn) {
+    panel.append(node('span','','Đang tải đơn hàng…'));
+    const valid = () => hub.open && turn === generation;
+    const [shop,topups] = await Promise.allSettled([
+      Promise.resolve().then(() => window.PandaShop.history(p.user.email)),
+      p.billingEnabled && p.configured ? request('orders').then(r => r.orders) : []
+    ]);
+    if (!valid()) return;
+    panel.replaceChildren();
+    const items = [];
+    for (const r of shop.value || []) {
+      const action = r.next && button(r.next,async () => {
+        action.disabled = true;
+        try { await r.resume(valid, () => hub.close()); }
+        catch (e) { if (valid()) { action.disabled = false; panel.prepend(node('span','pb-notice',e.message)); } }
+      });
+      items.push({group:'Tài liệu & hỗ trợ',date:r.createdAt, pending:r.pending, row:card(r.title,
+        [r.code,r.priceVnd && money(r.priceVnd),stamp(r.createdAt)].filter(Boolean).join(' · '),r.label,action)});
+    }
+    for (const r of topups.value || []) {
+      const pay = r.status === 'pending_payment' && p.purchasesEnabled;
+      const action = button(pay ? 'Tiếp tục nạp' : 'Chi tiết',async () => {
+        action.disabled = true;
+        try {
+          const order = pay ? (await request('status&orderId='+encodeURIComponent(r.id))).order : r;
+          if (!valid()) return;
+          if (!order || order.id !== r.id) throw Error();
+          hub.close(); state.order = order; openPurchase();
+        } catch {
+          if (valid()) {
+            action.disabled = false;
+            action.closest('article').append(node('small','pb-notice','Chưa xác minh được đơn. Hãy thử lại trước khi chuyển tiền.'));
+          }
+        }
+      });
+      items.push({group:'Nạp phiếu',date:r.createdAt,pending:r.status !== 'approved',row:card('Nạp '+number(r.quantity)+' phiếu',
+        [r.orderCode,money(r.amountVnd),stamp(r.createdAt)].join(' · '),labels[r.status],action)});
+    }
+    items.sort((a,b) => Date.parse(b.date)-Date.parse(a.date));
+    const failed = [shop,topups].map((x,i) => x.status === 'rejected' && ['đơn tài liệu và hỗ trợ','lịch sử nạp'][i]).filter(Boolean);
+    if (failed.length) panel.append(node('span','pb-notice','Chưa tải được '+failed.join(' và ')+'.'));
+    const tools = node('div','pb-hub-row');
+    tools.append(node('strong','',items.length ? items.length+' đơn và yêu cầu' : 'Lịch sử đơn hàng'),button('Làm mới', () => account()));
+    panel.append(tools);
+    if (!items.length && !failed.length) panel.append(node('span','','Bạn chưa có đơn nào. Bắt đầu với một bộ dữ liệu miễn phí nhé.'),sample());
+    const list = node('div','pb-list');
+    function draw(group) {
+      list.replaceChildren();
+      for (const pending of [true,false]) {
+        const rows = items.filter(x => x.pending === pending && (!group || x.group === group));
+        if (rows.length) list.append(node('strong','',pending ? 'Đang xử lý' : 'Lịch sử'),...rows.map(x => x.row));
+      }
+      list.querySelectorAll('article button').forEach((btn,i) => btn.classList.toggle('pb-button-primary', i === 0));
+    }
+    const groups = new Set(items.map(x => x.group));
+    if (groups.size > 1 && items.length > 4) {
+      const select = node('select','pb-button');
+      select.setAttribute('aria-label','Lọc loại đơn');
+      select.add(new Option('Tất cả đơn',''));
+      for (const group of groups) select.add(new Option(group,group));
+      select.onchange = () => draw(select.value);
+      panel.append(select);
+    }
+    draw();
+    panel.append(list);
   }
   async function refresh() {
     if (state.refreshPromise) return state.refreshPromise;
@@ -187,7 +268,8 @@
         const previous = state.profile?.user?.id;
         const previousPurchases = state.profile?.purchasesEnabled;
         const profile = await request('profile');
-        const changedUser = previous !== profile.user?.id;
+        const changedUser = previous !== profile.user?.id || state.profile?.user?.email !== profile.user?.email;
+        if (changedUser && hub?.open) hub.close();
         state.profile = profile;
         if (changedUser) { state.order = null; state.orders = []; state.ordersLoaded = false; state.intent = null; state.adminPending = null; stopPoll(); }
         await refreshAdminPending(profile);
@@ -565,3 +647,4 @@
   window.PandaBilling = { refresh, openPurchase, getProfile: () => state.profile };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+
