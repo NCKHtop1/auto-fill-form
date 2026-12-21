@@ -25,6 +25,7 @@ resources=[
   (5,"AMOS · Trải nghiệm thương hiệu & lòng trung thành (450 mẫu mô phỏng)","AMOS",450,450000)]
 ]
 resources[0].update({"catalogKey":"ps-spss-online-shopping-v1","groups":[["CL",4],["GT",4],["NT",4],["YD",3]],"preview":[["id","CL1"],["1","4"],["2","3"],["3","5"]]})
+resources[0]["distribution"]={"CL1":[5,25,90,50,10],"CL2":[10,45,65,50,10]}
 resources.append({
  "id":"2","kind":"ebook","title":"Hướng dẫn EFA miễn phí","summary":"Bài giảng do tác giả cho phép chia sẻ","subject":"SPSS",
  "methodology":"","sampleSize":None,"materialKind":"educational","priceVnd":0,
@@ -131,6 +132,18 @@ try:
   assert len(demo_resp.text().splitlines())==121
   assert "DV1,DV2" in demo_resp.text()
   assert user.locator("#mainNav a").all_text_contents()==["Điền form","Data & phần mềm","Kiến thức","Về PandaStudy"]
+  user.locator("#psCompare summary").click()
+  assert user.locator("#psCompareBody .ps-compare-row").count()==4
+  user.locator("#psCompareBody button").first.click()
+  assert user.locator("dialog .ps-bar").count()==5
+  user.locator("dialog select").select_option("CL2")
+  assert "CL2" in user.locator("dialog .ps-distribution p").inner_text()
+  user.keyboard.press("Escape")
+  user.locator("#psCompare summary").click()
+  user.goto(base+"/#data/1")
+  user.locator("dialog[open]").wait_for(timeout=6000)
+  user.keyboard.press("Escape")
+  user.wait_for_function("location.hash==='#data'")
   user.get_by_role("button",name="Xem mẫu").first.click()
   assert user.locator("dialog table tr").count()==4
   user.keyboard.press("Escape")
@@ -140,7 +153,7 @@ try:
   user.on("dialog",lambda dialog:dialog.accept())
   user.get_by_role("button",name="Mua bộ dữ liệu").first.click()
   user.get_by_text("PSDH000001",exact=True).wait_for(timeout=6000)
-  assert "shop@example.test" in user.locator(".ps-shop-mail").get_attribute("href")
+  assert "shop@example.test" in user.locator("#psMyDataOrders .ps-shop-mail").get_attribute("href")
   user.get_by_role("button",name="Tôi đã chuyển khoản").click()
   user.get_by_text("Chờ đối soát").wait_for(timeout=6000)
   assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
@@ -148,6 +161,12 @@ try:
   user.goto(base+"/#ebooks",wait_until="domcontentloaded")
   user.locator("#psEbookGrid .ps-resource-card").first.wait_for(timeout=12000)
   assert not user.locator("#psEbookUploadPanel").is_visible()
+  user.get_by_role("button",name="Đọc và thực hành").click()
+  user.locator("#psLessonChart .ps-bar").first.wait_for(timeout=5000)
+  assert "3,08" in user.locator("#psLessonChart p").inner_text()
+  user.locator("#psAnswer").fill("41")
+  user.locator("#psQuiz button").click()
+  assert "Chính xác" in user.locator("#psFeedback").inner_text()
   adminctx,ad,ae=setup(browser,"admin",1280)
   ad.goto(base+"/#ebooks",wait_until="domcontentloaded")
   form=ad.locator("#psEbookUploadForm")
@@ -197,6 +216,19 @@ try:
    user.goto(base+"/#"+tab)
    user.locator(sel).wait_for(state="visible",timeout=5000)
    assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),tab
+  user.get_by_role("button",name="Xem đối soát").wait_for(timeout=5000)
+  inquiries[0]["status"]="fulfilled"
+  user.locator("#psOrders .ps-resource-toolbar button").click()
+  user.locator("#psDataGrid").get_by_role("button",name="Tải lại").wait_for(timeout=5000)
+  user.evaluate("""()=>sessionStorage.setItem('psReturn',JSON.stringify({at:Date.now(),route:'#data/1'}))""")
+  user.goto(base+"/index.html#app")
+  user.locator("dialog[open]").wait_for(timeout=7000)
+  assert user.url.endswith("#data/1")
+  user.keyboard.press("Escape")
+  ad.goto(base+"/#data")
+  ad.locator(".ps-admin-filter input").wait_for(timeout=5000)
+  ad.locator(".ps-admin-filter input").fill("PSDH000001")
+  assert ad.locator("#psResourceInquiries .ps-resource-review:visible").count()==1
   assert not ue,ue
   assert not ae,ae
   userctx.close();adminctx.close();browser.close()

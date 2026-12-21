@@ -80,8 +80,18 @@ function present(r,privateData=false){
   const product=curated.PRODUCTS.find(p=>p.fileName===r.file_name);
   if(product){
    obj.catalogKey=product.key;obj.groups=product.groups;
-   if(!previews.has(product.key))previews.set(product.key,curated.datasetCsv(product).split('\n',4).map(row=>row.split(',')));
-   obj.preview=previews.get(product.key);
+   if(!previews.has(product.key)){
+    const rows=curated.datasetCsv(product).trim().split('\n').map(row=>row.split(','));
+    const distribution={};
+    // Only fixed synthetic products expose aggregate item frequencies.
+    for(const [prefix,n] of product.groups)for(let i=1;i<=n;i++){
+     const key=prefix+i,column=rows[0].indexOf(key),counts=[0,0,0,0,0];
+     for(let k=1;k<rows.length;k++)counts[Number(rows[k][column])-1]++;
+     distribution[key]=counts;
+    }
+    previews.set(product.key,{preview:rows.slice(0,4),distribution});
+   }
+   Object.assign(obj,previews.get(product.key));
   }
  }
  if(privateData)Object.assign(obj,{ownerEmail:r.owner_email,reviewNote:r.review_note||'',

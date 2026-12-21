@@ -14,6 +14,7 @@ data.innerHTML=[
  '<div class="ps-resource-toolbar"><input type="search" id="psSearch" aria-label="Tìm bộ dữ liệu" placeholder="Tìm đề tài, cỡ mẫu, EFA, hồi quy…">',
  '<select id="psDataFilter" aria-label="Lọc dữ liệu"><option value="">Tất cả</option><option>SPSS</option>',
  '<option>Stata</option><option>AMOS</option><option>SmartPLS</option><option>Khác</option></select></div>',
+ '<p id="psShareNotice" role="status"></p><details id="psCompare" hidden><summary>So sánh nhanh</summary><div id="psCompareBody"></div></details>',
  '<div id="psDataGrid" class="ps-resource-grid" aria-live="polite"></div>',
  '</div>',
  '<div id="psInstall" class="ps-market-panel" hidden><h2>Hỗ trợ cài phần mềm</h2>',
@@ -117,11 +118,94 @@ const detail=node('dialog','ps-detail');
 detail.setAttribute('aria-labelledby','psDetailTitle');
 document.body.append(detail);
 detail.addEventListener('click',e=>{if(e.target===detail)detail.close()});
+const activeOrders=new Map();
+function orderAction(item,button){
+ const saved=activeOrders.get(item.id);
+ button.textContent=saved?(saved.status==='fulfilled'?'Tải lại':saved.reported?'Xem đối soát':'Xem đơn'):button.dataset.label;
+ button.onclick=()=>{
+  const order=activeOrders.get(item.id);
+  if(!item.priceVnd||order?.status==='fulfilled')return download(item);
+  if(order)return loadMyOrders(order.id).catch(e=>alert(e.message));
+  return checkout(item,button);
+ };
+}
+function updateButtons(){
+ document.querySelectorAll('[data-product-action]').forEach(btn=>{
+  const item=[...datasets,...bookList].find(x=>x.id===btn.dataset.productAction);
+  if(item)orderAction(item,btn);
+ });
+}
+function showDistribution(item,panel){
+ if(!item.distribution)return;
+ const section=node('section','ps-distribution'),head=node('div','ps-chart-head');
+ const field=node('select');field.setAttribute('aria-label','Chọn biến quan sát');
+ for(const key of Object.keys(item.distribution))field.append(new Option(key,key));
+ head.append(node('h3','','Phân bố điểm theo biến'),field);
+ const graph=node('div','ps-bars'),summary=node('p');
+ summary.setAttribute('aria-live','polite');
+ function change(){
+  const counts=item.distribution[field.value],total=counts.reduce((a,b)=>a+b,0);
+  const mean=counts.reduce((a,b,i)=>a+b*(i+1),0)/total;
+  summary.textContent=field.value+' · '+total+' dòng mô phỏng · Trung bình '+mean.toLocaleString('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2})+'/5';
+  graph.replaceChildren();
+  counts.forEach((n,i)=>{
+   const line=node('div','ps-bar'),track=node('div'),fill=node('span');
+   fill.style.width=(100*n/total)+'%';track.append(fill);
+   line.append(node('span','',i+1+' điểm'),track,node('strong','',n+' dòng'));graph.append(line);
+  });
+ }
+ field.onchange=change;change();
+ section.append(head,summary,graph);panel.append(section);
+}
+function displayTitle(item){
+ return models[item.catalogKey]?item.title.split(' · ').pop().split(' (')[0]:item.title;
+}
+function comparison(items){
+ const body=$('#psCompareBody');body.replaceChildren();
+ $('#psCompare summary').textContent='So sánh nhanh · '+items.length+' bộ dữ liệu';
+ $('#psCompare').hidden=items.length<2;
+ for(const item of items){
+  const line=node('div','ps-compare-row');
+  const title=node('button','ps-secondary',displayTitle(item));
+  title.onclick=()=>openDataset(item);
+  const n=item.groups?.reduce((a,g)=>a+g[1],0);
+  line.append(title,node('span','',item.subject+(item.sampleSize?' · '+item.sampleSize+' mẫu':'')+(n?' · '+n+' biến':'')),
+    node('span','',item.methodology||item.ext.toUpperCase()),node('strong','',item.priceVnd?money(item.priceVnd):'Miễn phí'));
+  body.append(line);
+ }
+}
+function openDataset(item){
+ if(!item)return;
+ const btn=node('button');
+ btn.dataset.label=item.priceVnd?'Mua bộ dữ liệu':'Tải dữ liệu mẫu';
+ orderAction(item,btn);
+ showDetails(item,models[item.catalogKey],btn);
+}
+const requestId=()=>/^#data\/([1-9]\d*)$/.exec(location.hash)?.[1];
+function openShared(){
+ const id=requestId();if(!id||detail.open)return;
+ const item=datasets.find(x=>x.id===id);
+ if(item)openDataset(item);
+ else $('#psShareNotice').textContent='Bộ dữ liệu này không còn trong danh mục. Bạn có thể chọn bộ khác bên dưới.';
+}
+detail.addEventListener('close',()=>{
+ if(requestId())history.replaceState(null,'','#data');
+});
+function shareButton(item){
+ const share=node('button','ps-secondary','Sao chép liên kết');
+ share.onclick=async()=>{
+  const url=location.origin+location.pathname+'#data/'+item.id;
+  try{await navigator.clipboard.writeText(url);share.textContent='Đã sao chép'}catch{prompt('Liên kết bộ dữ liệu',url)}
+ };
+ return share;
+}
 function showDetails(item,model,btn){
  const panel=node('div','ps-detail-body'),title=node('h2','',item.title);
  title.id='psDetailTitle';
  const close=node('button','ps-secondary','Đóng ×');close.onclick=()=>detail.close();
- panel.append(close,title,node('p','',item.summary));
+ const bar=node('div','ps-detail-bar');
+ bar.append(node('strong','',model?.[0]||item.subject),close);
+ panel.append(bar,title,node('p','',item.summary));
  if(model){
   panel.append(node('h3','','Mô hình gợi ý'),diagram(model),node('p','','Đây là giả thuyết để luyện tập. Hãy tự kiểm định trên dữ liệu mô phỏng.'));
   if(item.groups){
@@ -138,10 +222,14 @@ function showDetails(item,model,btn){
   wrap.append(table);
   panel.append(node('h3','','Xem trước 3 dòng trong tệp CSV'),wrap,node('small','','Cuộn ngang để xem các cột. Các biến quan sát dùng thang Likert 1–5.'));
  }
+ showDistribution(item,panel);
  panel.append(node('h3','','Bạn nhận được gì?'),node('p','','01 tệp '+item.ext.toUpperCase()+' · '+humanSize(item.sizeBytes)+(item.methodology?' · '+item.methodology:'')));
- if(item.priceVnd)panel.append(node('p','','Tạo đơn, chuyển khoản đúng mã và gửi biên lai qua email. Sau khi PandaStudy xác nhận, bạn có thể tải tệp trong Đơn hàng của tôi.'));
+ if(item.priceVnd&&!activeOrders.has(item.id))panel.append(node('p','','Tạo đơn, chuyển khoản đúng mã và gửi biên lai qua email. Sau khi PandaStudy xác nhận, bạn có thể tải tệp trong Đơn hàng của tôi.'));
  const buy=node('button','',btn.textContent+' · '+(item.priceVnd?money(item.priceVnd):'Miễn phí'));
- buy.onclick=()=>{detail.close();btn.click()};panel.append(buy);
+ buy.onclick=()=>{detail.close();btn.click()};
+ const foot=node('div','ps-detail-actions');foot.append(buy);
+ if(item.kind==='dataset')foot.append(shareButton(item));
+ panel.append(foot);
  detail.replaceChildren(panel);detail.showModal();detail.scrollTop=0;
 }
 function resourceCard(item){
@@ -163,27 +251,79 @@ function resourceCard(item){
  card.append(node('p','ps-resource-price',item.priceVnd>0?money(item.priceVnd):'Miễn phí'));
  const buttons=node('div','ps-buy-row');
  const btn=node('button','',item.priceVnd>0?(video?'Mua video':item.kind==='ebook'?'Mua Ebook':'Mua bộ dữ liệu'):(video?'Tải video':item.kind==='ebook'?'Tải Ebook':'Tải dữ liệu mẫu'));
- btn.type='button';btn.onclick=()=>item.priceVnd>0?checkout(item,btn):download(item);
+ btn.type='button';btn.dataset.productAction=item.id;btn.dataset.label=btn.textContent;orderAction(item,btn);
  const view=node('button','ps-secondary',model?'Xem mẫu':'Xem chi tiết');
  view.type='button';view.onclick=()=>showDetails(item,model,btn);
  buttons.append(view,btn);card.append(buttons);
  return card;
 }
+const starter=node('article','ps-starter');
+starter.innerHTML=`
+ <div class="ps-book-jacket"><small>PANDASTUDY　/　01</small><strong>Đọc dữ liệu<br>từ con số 0</strong><span>Thực hành với 120 dòng CSV</span></div>
+ <div class="ps-starter-copy"><span class="ps-market-eyebrow">SỔ TAY MIỄN PHÍ</span>
+ <h3>Từ bảng khảo sát đến kết quả đầu tiên</h3>
+ <p>Học cách đọc tên cột, đếm tần số và kiểm tra điểm trung bình. Bạn có thể làm bài ngay trong trình duyệt hoặc mở tệp bằng Excel.</p>
+ <button type="button" aria-expanded="false" aria-controls="psLesson">Đọc và thực hành</button>
+ <a class="ps-shop-mail" href="/samples/pandastudy_spss_demo_synthetic.csv" download>Tải CSV miễn phí ↓</a></div>
+ <section id="psLesson" hidden>
+ <h3>1. Nhận biết từng cột</h3>
+ <p>Mỗi dòng là một quan sát mô phỏng. <b>id</b> là mã dòng, <b>nhom</b> là nhóm A, B hoặc C, <b>tuoi</b> là tuổi. Mười cột còn lại thuộc ba nhóm DV, TH và HL với điểm từ 1 đến 5. Đừng đưa cột mã dòng vào phép tính điểm.</p>
+ <h3>2. Đếm tần số</h3>
+ <p>Ví dụ, cột DV1 nằm ở cột D của tệp. Trong Excel, dùng <code>=COUNTIF(D2:D121,4)</code> để đếm số dòng đạt 4 điểm. Nếu Excel dùng dấu chấm phẩy để phân cách tham số, hãy thay dấu phẩy trong công thức.</p>
+ <div id="psLessonChart" aria-live="polite"></div>
+ <h3>3. Thử kiểm tra kết quả</h3>
+ <form id="psQuiz"><label for="psAnswer">Trong cột DV1, bao nhiêu dòng đạt ít nhất 4 điểm?</label><div class="ps-quiz-row"><input type="number" min="0" max="120" required id="psAnswer" placeholder="Số dòng"><button>Kiểm tra</button></div><p role="status" id="psFeedback"></p></form>
+ <details><summary>Cách tính và đối chiếu trong Excel</summary><p>DV1 có 33 dòng ở mức 4 và 8 dòng ở mức 5. Tổng cộng là 41/120 dòng, khoảng 34,2%. Bạn có thể kiểm tra bằng <code>=COUNTIF(D2:D121,"&gt;=4")</code>. Điểm trung bình là 370/120 ≈ 3,08, tính bằng <code>=AVERAGE(D2:D121)</code>.</p></details>
+ <p>Đây là kết quả của tệp mô phỏng. Chỉ dùng các con số này để luyện tập.</p>
+ <a href="#blog/huong-dan-spss" class="ps-shop-mail">Đọc tiếp bài hướng dẫn SPSS →</a>
+ </section>`;
+const lesson=starter.querySelector('#psLesson'),readButton=starter.querySelector('button');
+readButton.onclick=async()=>{
+ lesson.hidden=!lesson.hidden;readButton.setAttribute('aria-expanded',String(!lesson.hidden));
+ if(lesson.hidden)return;
+ lesson.scrollIntoView({block:'start'});
+ const chart=$('#psLessonChart');
+ if(chart.children.length)return;
+ chart.textContent='Đang đọc tệp mẫu…';
+ try{
+  const response=await fetch('/samples/pandastudy_spss_demo_synthetic.csv');
+  if(!response.ok)throw Error();
+  const [header,...rows]=(await response.text()).trim().split(/\r?\n/).map(row=>row.split(','));
+  if(rows.length!==120||header[3]!=='DV1')throw Error();
+  const distribution={};
+  header.slice(3).forEach((key,i)=>{
+   const counts=[0,0,0,0,0];
+   for(const row of rows)counts[Number(row[i+3])-1]++;
+   distribution[key]=counts;
+  });
+  chart.replaceChildren();showDistribution({distribution},chart);
+ }catch{chart.textContent='Chưa tải được biểu đồ. Bạn có thể mở tệp CSV để thực hành.'}
+};
+starter.querySelector('form').onsubmit=event=>{
+ event.preventDefault();
+ $('#psFeedback').textContent=Number($('#psAnswer').value)===41?'Chính xác! 33 + 8 = 41 dòng, chiếm khoảng 34,2%.':'Chọn DV1 trong biểu đồ rồi cộng số dòng ở cả hai mức 4 và 5 nhé.';
+};
+const freeVideo=node('article','ps-free-video');
+freeVideo.innerHTML='<video controls playsinline preload="none" poster="/panda-tour.jpg" aria-label="Làm quen với PandaStudy" src="/panda-tour.mp4"></video><div><span class="ps-market-eyebrow">MIỄN PHÍ · 42 GIÂY</span><h3>Làm quen với PandaStudy</h3><p>Ghép dữ liệu với câu hỏi Google Form, xem mẫu trước khi mua và tìm tài liệu theo môn học.</p><a href="#ebooks" class="ps-shop-mail">Thử bài tập với 120 dòng CSV →</a></div>';
+$('#psEbookGrid').before(starter,freeVideo);
 const videoMode=()=>location.hash==='#videos';
 const normalize=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
 function render(){
  const filter=$('#psDataFilter').value,query=normalize($('#psSearch').value.trim());
  const visible=datasets.filter(x=>(!filter||x.subject===filter)&&normalize([x.title,x.methodology,x.summary,x.sampleSize,models[x.catalogKey]?.[0]].join(' ')).includes(query)).sort((x,y)=>x.priceVnd-y.priceVnd);
+ comparison(visible);
  const grid=$('#psDataGrid');grid.replaceChildren();
- if(!visible.length)empty(grid,'Chưa tìm thấy bộ dữ liệu phù hợp. Hãy đổi từ khóa hoặc chọn Đặt data theo yêu cầu.');
+ if(!visible.length){
+  empty(grid,'Không tìm thấy bộ dữ liệu phù hợp.');
+  const reset=node('button','ps-secondary','Xóa bộ lọc'),custom=node('a','ps-shop-mail','Đặt data theo yêu cầu →');
+  reset.onclick=()=>{$('#psSearch').value='';$('#psDataFilter').value='';render()};
+  custom.href='#custom';grid.firstChild.append(document.createElement('br'),reset,custom);
+ }
  else visible.forEach(x=>grid.append(resourceCard(x)));
  const books=$('#psEbookGrid');books.replaceChildren();
  const items=bookList.filter(x=>(x.ext==='mp4')===videoMode());
- if(!items.length){
-  empty(books,videoMode()?'Chưa có video phân tích được mở bán.':'Chưa có Ebook được mở bán.');
-  const link=node('a','ps-shop-mail',videoMode()?'Xem video hướng dẫn PandaStudy →':'Đọc bài hướng dẫn miễn phí →');
-  link.href=videoMode()?'#how':'#blog';books.firstChild.append(document.createElement('br'),link);
- }else items.forEach(x=>books.append(resourceCard(x)));
+ books.hidden=!items.length;
+ items.forEach(x=>books.append(resourceCard(x)));
 }
 async function load(){
  if(loading)return;
@@ -191,12 +331,15 @@ async function load(){
  try{
   const [d,e]=await Promise.all([api('list',{params:{kind:'dataset'}}),api('list',{params:{kind:'ebook'}})]);
   datasets=d.resources;bookList=e.resources;isAdmin=!!d.isAdmin;
-  $('#psDatasetAdmin').hidden=!isAdmin||location.hash!=='#data';$('#psLibraryAdmin').hidden=!isAdmin;
+  $('#psDatasetAdmin').hidden=!isAdmin||!(location.hash==='#data'||requestId());$('#psLibraryAdmin').hidden=!isAdmin;
+  document.querySelectorAll('.ps-admin-jump').forEach(button=>button.hidden=!isAdmin);
   $('#psEbookUploadPanel').hidden=!isAdmin;$('#psMinePanel').hidden=!isAdmin;
-  render();await loadMyOrders();
-  if(isAdmin)await loadMine();
-  if(isAdmin)await Promise.all([loadReview(),loadRequests()]);
- }catch(e){empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải tài liệu: '+e.message)}
+  render();
+  const jobs=[loadMyOrders().catch(err=>empty($('#psMyDataOrders'),err.message))];
+  if(isAdmin)jobs.push(loadMine().catch(err=>empty($('#psMyEbooks'),err.message)),loadReview().catch(err=>empty($('#psPendingResources'),err.message)),loadRequests().catch(err=>empty($('#psResourceInquiries'),err.message)));
+  await Promise.all(jobs);
+  openShared();
+ }catch(e){$('#psEbookGrid').hidden=false;empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải tài liệu: '+e.message)}
  finally{loading=false}
 }
 async function loadMine(){
@@ -246,6 +389,11 @@ function copyField(place,label,value){
 const labels={new:'Đã tiếp nhận',contacted:'Đang liên hệ',fulfilled:'Đã mở tải',closed:'Đã đóng'};
 async function loadMyOrders(focusId){
  const result=await api('myInquiries');
+ activeOrders.clear();
+ for(const order of result.requests){
+  if(order.kind==='buy'&&order.status!=='closed'&&!activeOrders.has(order.resourceId))activeOrders.set(order.resourceId,order);
+ }
+ updateButtons();
  const place=$('#psMyDataOrders');place.replaceChildren();
  if(!result.requests.length){place.append(node('p','','Chọn tài liệu → Chuyển khoản theo mã đơn → Gửi biên lai qua email → Nhận tệp sau khi xác nhận.'));return}
  for(const r of result.requests){
@@ -308,13 +456,36 @@ async function moderate(item,decision){
 async function loadRequests(){
  const result=await api('inquiries');
  const out=$('#psResourceInquiries');out.replaceChildren();
- if(!result.requests.length){empty(out,'Chưa có yêu cầu mua hoặc đặt dữ liệu.');return}
+ const tools=node('div','ps-admin-filter');
+ const search=node('input');search.type='search';search.placeholder='Mã đơn, email, tên tài liệu…';search.setAttribute('aria-label','Tìm đơn hàng');
+ const filter=node('select');filter.setAttribute('aria-label','Trạng thái đơn hàng');
+ for(const [id,name] of [['all','Tất cả'],['review','Chờ đối soát'],['support','Yêu cầu hỗ trợ'],['fulfilled','Đã mở tải'],['closed','Đã đóng']])filter.append(new Option(name,id));
+ const refresh=node('button','ps-secondary','Làm mới');refresh.onclick=()=>loadRequests().catch(e=>alert(e.message));
+ const total=node('small');total.setAttribute('aria-live','polite');
+ tools.append(search,filter,refresh,total);out.append(tools);
+ const rows=[];
+ function filterRequests(){
+  const q=normalize(search.value.trim()),state=filter.value;
+  let count=0;
+  for(const [box,r] of rows){
+   const pending=['new','contacted'].includes(r.status);
+   const matches=state==='all'||state===r.status||(state==='review'&&r.reported_at&&pending)||(state==='support'&&r.kind==='custom'&&pending);
+   box.hidden=!matches||!normalize([code(r.id),r.title,r.topic,r.requester_email].join(' ')).includes(q);
+   if(!box.hidden)count++;
+  }
+  total.textContent=count+' / '+rows.length+' đơn'+(rows.length===80?' (80 đơn gần đây, ưu tiên đơn đang xử lý)':'');
+ }
+ search.oninput=filterRequests;filter.onchange=filterRequests;
+ if(!result.requests.length){out.append(node('p','','Chưa có đơn hàng.'));return}
  for(const r of result.requests){
   const box=node('div','ps-resource-review');
   const text=node('div','');
   const ref=code(r.id),title=r.title||r.topic;
-  text.append(node('strong','',ref+' · '+title+' · '+r.requester_email),node('p','',r.details),node('small','',r.reported_at?'Khách đã báo chuyển khoản':''));
-  box.append(text);
+  text.append(node('strong','',ref+' · '+title+' · '+r.requester_email),node('p','',r.details),node('small','',r.created_at?new Date(r.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''));
+  const flag=node('small','ps-report-label');text.append(flag);
+  function showFlag(){flag.textContent=r.reported_at&&['new','contacted'].includes(r.status)?'Chờ đối soát':''}
+  showFlag();box.append(text);
+  if(r.kind==='custom')box.append(mail(r.requester_email,'PandaStudy · '+ref,'Chào bạn,\nMình đã nhận yêu cầu '+r.topic+'.\n','Trả lời qua email'));
   if(r.kind==='buy'&&r.resource_id){
    const file=node('button','ps-secondary','Tải tệp để gửi');file.onclick=()=>download({id:r.resource_id,title});
    box.append(file,mail(r.requester_email,'PandaStudy · '+ref,'Chào bạn,\nPandaStudy gửi bạn tài liệu '+title+' theo đơn '+ref+'.\nCảm ơn bạn!','Soạn email (tự đính kèm tệp)'));
@@ -329,11 +500,13 @@ async function loadRequests(){
     confirmedFulfillment=confirm('CHỈ chọn OK khi bạn đã kiểm tra thanh toán hợp lệ và quyền giao tài liệu. Hệ thống sẽ mở quyền tải file cho đúng tài khoản Google của người mua. Tiếp tục?');
     if(!confirmedFulfillment){select.value=previous;return}
    }
-   try{await api('inquiryStatus',{method:'POST',body:{id:r.id,status:select.value,confirmedFulfillment}});r.status=select.value;await loadMyOrders()}
-   catch(e){select.value=previous;alert(e.message)}
+   select.disabled=true;
+   try{await api('inquiryStatus',{method:'POST',body:{id:r.id,status:select.value,confirmedFulfillment}});r.status=select.value;showFlag();filterRequests();await loadMyOrders().catch(e=>alert(e.message))}
+   catch(e){select.value=previous;alert(e.message)}finally{select.disabled=false}
   });
-  box.append(select);out.append(box);
+  box.append(select);out.append(box);rows.push([box,r]);
  }
+ filterRequests();
 }
 $('#psDataInquiryForm').addEventListener('submit',async ev=>{
  ev.preventDefault();
@@ -351,7 +524,7 @@ $('#psDataInquiryForm').addEventListener('submit',async ev=>{
  finally{btn.disabled=false}
 });
 async function uploadFile(form,kind,s){
- const btn=form.querySelector('button[type=submit]');btn.disabled=true;
+ const btn=form.querySelector('button[type=submit]');
  const f=new FormData(form),file=f.get('file');
  if(!(file instanceof File)||!file.size)throw new Error('Hãy chọn tệp hợp lệ.');
  if(file.size>12*1024*1024)throw new Error('Tệp lớn hơn 12 MB. Hãy chia nhỏ hoặc nén tài liệu.');
@@ -364,7 +537,7 @@ async function uploadFile(form,kind,s){
   sizeBytes:file.size,rightsConfirmed:f.has('rightsConfirmed')
  };
  try{
-  status(s,'Đang tạo yêu cầu upload...');
+  btn.disabled=true;status(s,'Đang chuẩn bị tệp…');
   const init=await api('begin',{method:'POST',body:data});
   const chunks=init.totalChunks;
   for(let i=0;i<chunks;i++){
@@ -414,13 +587,19 @@ $('#psInstallForm').addEventListener('submit',async ev=>{
 });
 for(const page of [data,ebooks]){
  const shortcut=node('button','ps-secondary ps-orders-link','Đơn hàng của tôi ↓');
- shortcut.onclick=()=>orders.scrollIntoView({block:'center'});
- page.prepend(shortcut);
+ shortcut.onclick=()=>{orders.scrollIntoView({block:'start'});loadMyOrders().catch(e=>alert(e.message))};
+ const jump=node('button','ps-secondary ps-admin-jump','Quản trị · Duyệt tài liệu và đơn hàng ↓');
+ jump.hidden=true;
+ jump.onclick=()=>$('#psLibraryAdmin').scrollIntoView({block:'start'});
+ page.prepend(shortcut,jump);
 }
 $('#psDataFilter').addEventListener('change',render);
 $('#psReloadEbooks').addEventListener('click',load);
 function onRoute(){
- const hash=location.hash;
+ freeVideo.querySelector('video').pause();
+ freeVideo.hidden=!videoMode();starter.hidden=videoMode();
+ const hash=requestId()?'#data':location.hash;
+ $('#psShareNotice').textContent='';
  if(detail.open)detail.close();
  if(!['#data','#custom','#software','#ebooks','#videos'].includes(hash))return;
  $('#psCatalog').hidden=hash!=='#data';
@@ -428,8 +607,24 @@ function onRoute(){
  $('#psDataOrder').hidden=hash!=='#custom';
  $('#psDatasetAdmin').hidden=!isAdmin||hash!=='#data';
  $('#psShelfTitle').textContent=videoMode()?'Video thực hành phân tích dữ liệu':'Ebook PandaStudy';
+ (videoMode()||hash==='#ebooks'?ebooks:data).append($('#psLibraryAdmin'));
  mountOrders();render();load();
 }
+// Return to a shared lesson or catalogue item after the same-tab Google login.
+const storeRoute=/^#(?:data(?:\/[1-9]\d*)?|custom|software|ebooks|videos|how|about|faq|blog(?:\/[a-z0-9-]+)?)$/;
+$('#psAuthGate .ps-auth-google')?.addEventListener('click',()=>{
+ try{
+  sessionStorage.removeItem('psReturn');
+  if(storeRoute.test(location.hash))sessionStorage.setItem('psReturn',JSON.stringify({route:location.hash,at:Date.now()}));
+ }catch{}
+});
+addEventListener('pandastudy:auth-ready',()=>{
+ try{
+  const target=JSON.parse(sessionStorage.getItem('psReturn'));
+  sessionStorage.removeItem('psReturn');
+  if(location.hash==='#app'&&target&&storeRoute.test(target.route)&&Date.now()-target.at<600000)location.replace(target.route);
+ }catch{}
+});
 addEventListener('hashchange',onRoute);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',onRoute);else onRoute();
 })();

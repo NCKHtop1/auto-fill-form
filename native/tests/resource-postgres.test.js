@@ -114,6 +114,18 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   assert.deepEqual(await api.downloadChunk(ordinary,paid.id,0),pdf);
   await assert.rejects(()=>api.downloadInfo(other,paid.id),e=>e.status===403);
   assert.equal(seeded[0].preview.length,4);
+  for(const item of seeded){
+   assert.equal(Object.keys(item.distribution).length,item.groups.reduce((a,g)=>a+g[1],0));
+   for(const counts of Object.values(item.distribution)){
+    assert.equal(counts.length,5);
+    assert.equal(counts.reduce((a,n)=>a+n,0),item.sampleSize);
+   }
+  }
+  assert.equal(customSale.distribution,undefined);
+  const firstColumn=seeded[0].preview[0][5];
+  const histogram=[0,0,0,0,0];
+  for(const line of curatedCsv.trim().split('\n').slice(1))histogram[Number(line.split(',')[5])-1]++;
+  assert.deepEqual(seeded[0].distribution[firstColumn],histogram);
   assert.equal(seeded[0].preview[0].join(','),curatedCsv.split('\n')[0]);
   assert.equal(api.magicOK('mp4',pdf),false);
   const clip=Buffer.from('000000206674797069736f6d0000020069736f6d','hex');

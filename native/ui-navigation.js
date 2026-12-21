@@ -9,7 +9,7 @@
  }
  function screenFor(hash){
   if(hash==='blog'||hash==='blog-viet-bai'||hash.startsWith('blog/'))return 'blog';
-  if(['custom','software'].includes(hash))return 'data';
+  if(/^data\/\d+$/.test(hash)||['custom','software'].includes(hash))return 'data';
   if(hash==='videos')return 'ebooks';
   if(hash==='faq')return 'about'; // Legacy link opens FAQ inside About.
   if(['data','ebooks','how','about'].includes(hash))return hash;
@@ -29,7 +29,7 @@
   const group={home:'app',app:'app',ebooks:'blog',how:'about'}[screen]||screen;
   if(screen!=='how')document.querySelector('#how video')?.pause();
   document.querySelectorAll('.ps-subnav a').forEach(link=>{
-   const current=hash==='faq'?'faq':hash.startsWith('blog')?'blog':hash;
+   const current=hash.startsWith('data/')?'data':hash==='faq'?'faq':hash.startsWith('blog')?'blog':hash;
    if(link.hash==='#'+current)link.setAttribute('aria-current','page');
    else link.removeAttribute('aria-current');
   });
