@@ -121,11 +121,11 @@ detail.addEventListener('click',e=>{if(e.target===detail)detail.close()});
 const activeOrders=new Map();
 function orderAction(item,button){
  const saved=activeOrders.get(item.id);
- button.textContent=saved?(saved.status==='fulfilled'?'Tải lại':saved.reported?'Xem đối soát':'Xem đơn'):button.dataset.label;
+ button.textContent=saved?(saved.status==='fulfilled'?'Tải lại':saved.receiptSent?'Xem đối soát':saved.reported?'Gửi biên lai':'Tiếp tục thanh toán'):button.dataset.label;
  button.onclick=()=>{
   const order=activeOrders.get(item.id);
   if(!item.priceVnd||order?.status==='fulfilled')return download(item);
-  if(order)return loadMyOrders(order.id).catch(e=>alert(e.message));
+  if(order)return resumeOrder(order).catch(e=>alert(e.message));
   return checkout(item,button);
  };
 }
@@ -338,7 +338,9 @@ async function load(){
   const jobs=[loadMyOrders().catch(err=>empty($('#psMyDataOrders'),err.message))];
   if(isAdmin)jobs.push(loadMine().catch(err=>empty($('#psMyEbooks'),err.message)),loadReview().catch(err=>empty($('#psPendingResources'),err.message)),loadRequests().catch(err=>empty($('#psResourceInquiries'),err.message)));
   await Promise.all(jobs);
-  openShared();
+  const resume=orderData?.requests.find(x=>x.id===savedOrder()&&x.kind==='buy');
+  if(resume&&!current&&!requestId())resumeOrder(resume,true);
+  else if(!flow.open)openShared();
  }catch(e){$('#psEbookGrid').hidden=false;empty($('#psDataGrid'),'Không thể tải danh mục: '+e.message);empty($('#psEbookGrid'),'Không thể tải tài liệu: '+e.message)}
  finally{loading=false}
 }
@@ -369,15 +371,175 @@ function mail(to,subject,body,label){
  a.href='mailto:'+encodeURIComponent(to).replace('%40','@')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
  return a;
 }
-async function checkout(item,button){
- if(!confirm('Tạo đơn '+item.title+' với giá '+money(item.priceVnd)+'? Bạn sẽ xem thông tin chuyển khoản ở bước tiếp theo.'))return;
- button.disabled=true;
+// The server owns purchase progress. Only the open order ID is kept in this tab.
+const flow=node('dialog','ps-flow');
+flow.setAttribute('aria-labelledby','psStepTitle');
+document.body.append(flow);
+const stepNames=['Xác nhận','Chuyển tiền','Biên lai','Đối soát','Tải tệp'];
+let current=null,refreshTimer,orderData,fetchVersion=0;
+function remember(id){
+ try{if(id)sessionStorage.setItem('psOpenOrder',id);else sessionStorage.removeItem('psOpenOrder')}catch{}
+}
+function savedOrder(){try{return sessionStorage.getItem('psOpenOrder')}catch{return null}}
+function stopFlow(){
+ clearInterval(refreshTimer);current=null;remember(null);
+ if(flow.open)flow.close();
+}
+flow.addEventListener('cancel',e=>{e.preventDefault();stopFlow()});
+function stepOf(r){
+ if(!r)return 1;
+ if(r.status==='closed')return 0;
+ if(r.status==='fulfilled')return 5;
+ return r.receiptSent?4:r.reported?3:2;
+}
+function orderTitle(r){return r.resourceTitle||r.topic}
+function actionButton(label,work,css='ps-next'){
+ const btn=node('button',css,label);btn.type='button';
+ btn.onclick=async()=>{
+  if(btn.disabled)return;
+  btn.disabled=true;
+  const panel=btn.closest('.ps-flow-body');
+  const error=panel?.querySelector('.ps-flow-error');
+  if(error)error.textContent='';
+  try{await work(btn)}
+  catch(e){if(error)error.textContent=e.message;else alert(e.message)}
+  finally{btn.disabled=false}
+ };
+ return btn;
+}
+function checkout(item){
+ if(!orderData)return loadMyOrders().then(()=>startFlow(item,activeOrders.get(item.id))).catch(e=>alert(e.message));
+ startFlow(item,activeOrders.get(item.id));
+}
+function startFlow(item,r){
+ current={item,id:r?.id,step:null,busy:false};
+ remember(r?.id);
+ drawStep(r);
+}
+async function resumeOrder(r,fresh=false){
+ if(!fresh){
+  const hash=location.hash;
+  const result=await loadMyOrders();
+  if(hash!==location.hash||flow.open)return;
+  r=result.requests.find(row=>row.id===r.id);
+  if(!r)throw Error('Không tìm thấy đơn trong tài khoản đang đăng nhập.');
+ }
+ startFlow({id:r.resourceId,title:orderTitle(r),priceVnd:r.priceVnd},r);
+}
+async function syncFlow(ctx,manual=false){
+ if(current!==ctx||ctx.busy||!ctx.id)return;
+ ctx.busy=true;
  try{
-  const result=await api('inquiry',{method:'POST',body:{kind:'buy',resourceId:item.id,topic:item.title,details:'Đặt mua tài liệu',confirmed:true}});
-  await loadMyOrders(result.requestId);
-  if(isAdmin)await loadRequests();
- }catch(e){alert(e.message+' Hãy kiểm tra Đơn hàng của tôi trước khi thử lại.')}
- finally{button.disabled=false}
+  const result=await loadMyOrders();
+  if(ctx!==current)return;
+  const r=result.requests.find(x=>x.id===ctx.id);
+  if(!r){stopFlow();return}
+  if(stepOf(r)!==ctx.step)drawStep(r);
+  else if(manual)flow.querySelector('.ps-flow-info').textContent='Đã kiểm tra. Đơn vẫn đang chờ đối soát.';
+ }catch(e){if(current===ctx)flow.querySelector('.ps-flow-error').textContent='Chưa cập nhật được đơn. '+e.message}
+ finally{ctx.busy=false}
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&current?.id)syncFlow(current);
+});
+function drawStep(r){
+ clearInterval(refreshTimer);
+ const ctx=current,item=ctx.item,step=stepOf(r);
+ ctx.step=step;
+ const {email,bank,shopEmail}=orderData;
+ const top=node('div','ps-flow-top');
+ const back=actionButton('Đóng ×',stopFlow,'ps-exit');
+ top.append(node('span','',step?'BƯỚC '+step+' / 5':'ĐƠN ĐÃ ĐÓNG'),back);
+ const track=node('ol','ps-track');
+ stepNames.forEach((label,i)=>{
+  const li=node('li',i+1<step?'done':i+1===step?'now':'');
+  if(i+1===step)li.setAttribute('aria-current','step');
+  li.append(node('b','',i+1<step?'✓':i+1),node('span','',label));track.append(li);
+ });
+ const panel=node('div','ps-flow-body'),heading=node('h2','',[
+  'Đơn này đã đóng','Kiểm tra đơn hàng','Chuyển khoản ngân hàng','Gửi biên lai qua email','Chờ PandaStudy xác nhận','Tài liệu đã sẵn sàng'
+ ][step]);
+ heading.id='psStepTitle';heading.tabIndex=-1;
+ const description=node('div','ps-line-item');
+ description.append(node('strong','',r?orderTitle(r):item.title),node('b','',money(r?.priceVnd??item.priceVnd)));
+ if(r)description.append(node('small','',code(r.id)+' · '+email));
+ else description.append(node('small','','Tài khoản nhận tệp · '+email));
+ panel.append(heading,description);
+ const note=(s,style='')=>panel.append(node('p',style,s));
+ const actions=node('div','ps-flow-actions'),info=node('div','ps-flow-info'),err=node('div','ps-flow-error');
+ info.setAttribute('role','status');err.setAttribute('role','alert');
+ function contact(){
+  const ref=r?code(r.id):item.title;
+  panel.append(mail(shopEmail,ref+' · Hỗ trợ đơn hàng','Chào PandaStudy, mình cần hỗ trợ với '+ref+'.','Liên hệ PandaStudy'));
+ }
+ function advance(label,task){
+  actions.append(actionButton(label,async()=>{
+   if(ctx.busy)return;
+   ctx.busy=true;
+   try{
+    if(!ctx.retry){
+     await task();
+     ctx.retry=true;
+    }
+    const result=await loadMyOrders();
+    if(current!==ctx)return;
+    const updated=result.requests.find(x=>x.id===ctx.id);
+    if(!updated)throw Error('Chưa tìm thấy đơn. Hãy cập nhật lại.');
+    ctx.retry=false;drawStep(updated);
+    if(isAdmin)loadRequests().catch(()=>{});
+   }catch(e){
+    if(current===ctx&&ctx.retry){
+     actions.firstChild.textContent='Cập nhật trạng thái đơn';
+     throw Error('Đã ghi nhận thao tác. Không chuyển tiền lại. Hãy cập nhật trạng thái đơn.');
+    }
+    throw e;
+   }finally{ctx.busy=false}
+  }));
+ }
+ if(step===1){
+  note('Sau khi tạo đơn, bạn sẽ thấy số tài khoản và mã chuyển khoản riêng. PandaStudy sẽ mở quyền tải khi quản trị viên xác nhận tiền vào.');
+  if(!bank){note('Tạm dừng nhận chuyển khoản. Vui lòng liên hệ để được hỗ trợ.');contact()}
+  else advance('Tạo đơn và tiếp tục →',async()=>{
+   const result=await api('inquiry',{method:'POST',body:{kind:'buy',resourceId:item.id,topic:item.title,details:'Đặt mua tài liệu',confirmed:true}});
+   ctx.id=result.requestId;if(current===ctx)remember(ctx.id);
+  });
+ }else if(step===2&&bank&&r.available&&r.priceVnd>0){
+  note('Mở ứng dụng ngân hàng, chuyển đúng số tiền và giữ lại ảnh biên lai.');
+  note(bank.bankName+' · '+bank.accountName,'ps-bank');
+  copyField(panel,'Số tài khoản',bank.accountNumber);
+  copyField(panel,'Số tiền (VND)',String(r.priceVnd));
+  copyField(panel,'Nội dung',code(r.id));
+  note('Nếu đã chuyển tiền cho mã này, hãy tiếp tục mà không chuyển lại.','ps-hint');
+  advance('Tôi đã chuyển khoản →',()=>api('reportTransfer',{method:'POST',body:{id:r.id}}));
+ }else if(step===3){
+  note('Đã ghi nhận thông báo chuyển khoản. Bạn không cần chuyển lại.','ps-hint');
+  note('Mở email soạn sẵn, đính kèm ảnh biên lai rồi nhấn Gửi trong ứng dụng email. Sau đó quay lại đây.');
+  copyField(panel,'Gửi tới',shopEmail);
+  const link=mail(shopEmail,code(r.id)+' - '+orderTitle(r),'Chào PandaStudy,\nMã đơn: '+code(r.id)+'\nTài liệu: '+orderTitle(r)+'\nGiá: '+money(r.priceVnd)+'\nEmail nhận tệp: '+email+'\nNhờ bạn kiểm tra biên lai đính kèm và xác nhận đơn giúp mình.','Mở email soạn sẵn');
+  panel.append(link);
+  note('Nếu ứng dụng không mở, gửi email thủ công với tiêu đề '+code(r.id)+'.','ps-hint');
+  advance('Tôi đã gửi biên lai →',()=>api('reportTransfer',{method:'POST',body:{id:r.id,receiptSent:true}}));
+ }else if(step===4){
+  note('Bạn đã báo gửi biên lai. Quản trị viên sẽ kiểm tra tiền vào. Không cần chuyển khoản thêm.','ps-hint');
+  note('Khi đơn được duyệt, màn hình này tự chuyển sang bước tải tệp. Bạn cũng có thể đóng cửa sổ và quay lại Đơn hàng của tôi.');
+  contact();
+  actions.append(actionButton('Kiểm tra ngay',()=>syncFlow(ctx,true)));
+ }else if(step===5&&r.available){
+  note('PandaStudy đã xác nhận thanh toán. Nhấn nút bên dưới để lưu tệp. Bạn có thể tải lại trong Đơn hàng của tôi.');
+  actions.append(actionButton('Tải tài liệu đã mua',async()=>{
+   info.textContent='Đang chuẩn bị tệp…';
+   try{await download(item,true);info.textContent='Đã chuyển tệp cho trình duyệt. Bạn có thể kiểm tra thư mục Tải xuống.'}
+   catch(e){info.textContent='';throw e}
+  }));
+ }else{
+  note(step===0?'Không chuyển tiền cho mã này.':'Tài liệu hoặc thông tin thanh toán đang tạm ngưng. Vui lòng không chuyển khoản.');
+  contact();
+ }
+ if(step===3||step===4)refreshTimer=setInterval(()=>{if(!document.hidden)syncFlow(ctx)},20000);
+ panel.append(info,err,actions);
+ flow.replaceChildren(top,...(step?[track]:[]),panel);
+ if(!flow.open)flow.showModal();
+ heading.focus({preventScroll:true});flow.scrollTop=0;
 }
 function copyField(place,label,value){
  const line=node('div','ps-shop-field');
@@ -387,51 +549,40 @@ function copyField(place,label,value){
  line.append(node('span','',label),node('strong','',value),copy);place.append(line);
 }
 const labels={new:'Đã tiếp nhận',contacted:'Đang liên hệ',fulfilled:'Đã mở tải',closed:'Đã đóng'};
-async function loadMyOrders(focusId){
+async function loadMyOrders(){
+ const version=++fetchVersion;
  const result=await api('myInquiries');
+ if(version<fetchVersion&&orderData)return orderData;
+ orderData=result;
  activeOrders.clear();
  for(const order of result.requests){
   if(order.kind==='buy'&&order.status!=='closed'&&!activeOrders.has(order.resourceId))activeOrders.set(order.resourceId,order);
  }
  updateButtons();
  const place=$('#psMyDataOrders');place.replaceChildren();
- if(!result.requests.length){place.append(node('p','','Chọn tài liệu → Chuyển khoản theo mã đơn → Gửi biên lai qua email → Nhận tệp sau khi xác nhận.'));return}
- for(const r of result.requests){
-  const row=node('details','ps-shop-order'),buy=r.kind==='buy',title=r.resourceTitle||r.topic;
-  const pending=buy&&['new','contacted'].includes(r.status);
-  const state=pending?(r.reported?'Chờ đối soát':'Chờ chuyển khoản'):labels[r.status];
-  const head=node('summary','',code(r.id)+' · '+title);
-  head.append(node('span','',state));row.append(head);
-  if(buy&&r.priceVnd)row.append(node('h4','',money(r.priceVnd)+' · '+result.email));
-  if(r.status==='fulfilled'&&buy&&r.resourceId){
-   const btn=node('button','','Tải tài liệu đã mua');btn.type='button';
-   btn.onclick=()=>download({id:r.resourceId,title});row.append(btn);
-  }else if(pending){
-   const bank=result.bank,ref=code(r.id);
-   if(bank&&r.available&&r.priceVnd>0&&!r.reported){
-    row.append(node('h4','','1. Chuyển khoản đúng số tiền và nội dung'),node('p','',bank.bankName+' · '+bank.accountName));
-    copyField(row,'Số tài khoản',bank.accountNumber);
-    copyField(row,'Số tiền (VND)',String(r.priceVnd));
-    copyField(row,'Nội dung',ref);
-    row.append(node('h4','','2. Gửi email kèm biên lai'));
-   }else row.append(node('p','',r.reported?'Đã ghi nhận thông báo. Vui lòng không chuyển lại.':'Tạm dừng chuyển khoản. Hãy liên hệ PandaStudy để kiểm tra đơn.'));
-   row.append(node('p','','Gửi đến '+result.shopEmail+' từ email đặt hàng. Hãy đính kèm biên lai khi mở ứng dụng email.'),
-    mail(result.shopEmail,ref+' - '+title,'Chào PandaStudy,\nMã đơn: '+ref+'\nTài liệu: '+title+'\nGiá: '+money(r.priceVnd)+'\nEmail nhận tệp: '+result.email+'\nNhờ bạn kiểm tra và xác nhận đơn giúp mình.','Mở email soạn sẵn'));
-   if(!r.reported&&r.available&&bank){
-    const btn=node('button','','Tôi đã chuyển khoản');btn.type='button';
-    btn.onclick=async()=>{
-     if(!confirm('Bạn đã chuyển khoản cho đơn '+ref+'? Quản trị viên sẽ kiểm tra tiền vào trước khi mở tải.'))return;
-     btn.disabled=true;
-     try{await api('reportTransfer',{method:'POST',body:{id:r.id}});await loadMyOrders(r.id)}
-     catch(e){alert(e.message)}finally{btn.disabled=false}
-    };row.append(btn);
-   }
-   row.append(node('p','','Sau khi đối soát, PandaStudy sẽ mở quyền tải tại đây hoặc gửi tệp qua email. Chọn “Cập nhật đơn” để kiểm tra.'));
-  }else if(!buy)row.append(node('p','','Yêu cầu hỗ trợ · PandaStudy sẽ trao đổi qua email.'));
-  else row.append(node('p','','Đơn đã đóng. Vui lòng không chuyển khoản.'));
-  place.append(row);
-  if(focusId===r.id){row.open=true;row.scrollIntoView({block:'center'})}
+ const pending=result.requests.find(r=>r.kind==='buy'&&['new','contacted'].includes(r.status))||
+  result.requests.find(r=>r.kind==='buy'&&r.status==='fulfilled'&&r.available);
+ for(const banner of document.querySelectorAll('.ps-resume')){
+  banner.hidden=!pending;
+  if(pending){
+   const next=stepOf(pending);
+   banner.textContent=code(pending.id)+' · Bước '+next+'/5 · '+['','','Tiếp tục thanh toán','Gửi biên lai','Xem đối soát','Tải tài liệu đã mua'][next]+' →';
+   banner.onclick=()=>resumeOrder(pending).catch(e=>alert(e.message));
+  }
  }
+ if(!result.requests.length)place.append(node('p','','Bạn chưa có đơn hàng. Chọn tài liệu để bắt đầu.'));
+ for(const r of result.requests){
+  const row=node('div','ps-shop-order ps-order-card'),buy=r.kind==='buy',title=orderTitle(r);
+  const content=node('div');
+  content.append(node('strong','',title),node('small','',code(r.id)+(r.priceVnd?' · '+money(r.priceVnd):'')));
+  row.append(content);
+  if(buy&&r.status!=='closed'){
+   const step=stepOf(r);
+   row.append(actionButton(['','','Tiếp tục chuyển khoản','Gửi biên lai','Chờ đối soát','Tải tài liệu'][step],()=>resumeOrder(r),'ps-secondary'));
+  }else row.append(node('small','',labels[r.status]));
+  place.append(row);
+ }
+ return result;
 }
 async function loadReview(){
  const result=await api('list',{params:{review:'1'}});
@@ -483,7 +634,7 @@ async function loadRequests(){
   const ref=code(r.id),title=r.title||r.topic;
   text.append(node('strong','',ref+' · '+title+' · '+r.requester_email),node('p','',r.details),node('small','',r.created_at?new Date(r.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''));
   const flag=node('small','ps-report-label');text.append(flag);
-  function showFlag(){flag.textContent=r.reported_at&&['new','contacted'].includes(r.status)?'Chờ đối soát':''}
+  function showFlag(){flag.textContent=r.reported_at&&['new','contacted'].includes(r.status)?(r.receipt_confirmed_at?'Khách đã báo gửi biên lai':'Khách đã báo chuyển khoản'):''}
   showFlag();box.append(text);
   if(r.kind==='custom')box.append(mail(r.requester_email,'PandaStudy · '+ref,'Chào bạn,\nMình đã nhận yêu cầu '+r.topic+'.\n','Trả lời qua email'));
   if(r.kind==='buy'&&r.resource_id){
@@ -558,7 +709,7 @@ for(const [formId,kind,statusId] of [['psEbookUploadForm','ebook','psEbookUpload
   try{await uploadFile(ev.currentTarget,kind,s)}catch(e){status(s,'Không tải được: '+e.message,true)}
  });
 }
-async function download(item){
+async function download(item,raise=false){
  try{
   const info=await api('info',{params:{id:item.id}});
   const chunks=[];
@@ -573,7 +724,7 @@ async function download(item){
   const url=URL.createObjectURL(blob),a=node('a');
   a.href=url;a.download=info.name||'tai-lieu';document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),20000);
- }catch(e){alert('Không tải được tài liệu: '+e.message)}
+ }catch(e){if(raise)throw e;alert('Không tải được tài liệu: '+e.message)}
 }
 $('#psSearch').addEventListener('input',render);
 $('#psInstallForm').addEventListener('submit',async ev=>{
@@ -591,11 +742,13 @@ for(const page of [data,ebooks]){
  const jump=node('button','ps-secondary ps-admin-jump','Quản trị · Duyệt tài liệu và đơn hàng ↓');
  jump.hidden=true;
  jump.onclick=()=>$('#psLibraryAdmin').scrollIntoView({block:'start'});
- page.prepend(shortcut,jump);
+ const banner=node('button','ps-resume');banner.hidden=true;
+ page.prepend(shortcut,jump,banner);
 }
 $('#psDataFilter').addEventListener('change',render);
 $('#psReloadEbooks').addEventListener('click',load);
 function onRoute(){
+ if(flow.open)stopFlow();
  freeVideo.querySelector('video').pause();
  freeVideo.hidden=!videoMode();starter.hidden=videoMode();
  const hash=requestId()?'#data':location.hash;

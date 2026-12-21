@@ -98,10 +98,10 @@ def setup(browser,role,width=430):
   elif action=="inquiries":
    response["requests"]=inquiries if role=="admin" else []
   elif action=="reportTransfer":
-   next(r for r in inquiries if r["id"]==obj["id"])["reported"]=True
+   next(r for r in inquiries if r["id"]==obj["id"])["receiptSent" if obj.get("receiptSent") else "reported"]=True
   elif action=="myInquiries":
    response.update({"email":email,"shopEmail":"shop@example.test","bank":{"bankName":"Test","accountName":"Shop","accountNumber":"12345678"}})
-   response["requests"]=[{"id":r["id"],"topic":r["topic"],"kind":r["kind"],"status":r["status"],"resourceId":r.get("resource_id"),"resourceTitle":r["topic"],"available":True,"reported":r.get("reported",False),"priceVnd":150000} for r in inquiries if r["requester_email"]==email]
+   response["requests"]=[{"id":r["id"],"topic":r["topic"],"kind":r["kind"],"status":r["status"],"resourceId":r.get("resource_id"),"resourceTitle":r["topic"],"available":True,"reported":r.get("reported",False),"receiptSent":r.get("receiptSent",False),"priceVnd":150000} for r in inquiries if r["requester_email"]==email]
   elif action=="inquiryStatus":
    for r in inquiries:
     if r["id"]==obj["id"]:r["status"]=obj["status"]
@@ -152,10 +152,21 @@ try:
   user.locator("#psSearch").fill("")
   user.on("dialog",lambda dialog:dialog.accept())
   user.get_by_role("button",name="Mua bộ dữ liệu").first.click()
-  user.get_by_text("PSDH000001",exact=True).wait_for(timeout=6000)
-  assert "shop@example.test" in user.locator("#psMyDataOrders .ps-shop-mail").get_attribute("href")
-  user.get_by_role("button",name="Tôi đã chuyển khoản").click()
-  user.get_by_text("Chờ đối soát").wait_for(timeout=6000)
+  flow=user.locator(".ps-flow[open]")
+  assert not inquiries
+  flow.get_by_text("Kiểm tra đơn hàng").wait_for()
+  flow.get_by_role("button",name="Tạo đơn",exact=False).click()
+  flow.get_by_text("PSDH000001",exact=True).wait_for(timeout=6000)
+  assert flow.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+  flow.get_by_role("button",name="Tôi đã chuyển khoản",exact=False).click()
+  flow.get_by_text("Gửi biên lai qua email").wait_for()
+  assert "shop@example.test" in flow.locator(".ps-shop-mail").get_attribute("href")
+  user.reload(wait_until="domcontentloaded")
+  flow.get_by_text("Gửi biên lai qua email").wait_for()
+  flow.get_by_role("button",name="Tôi đã gửi biên lai",exact=False).click()
+  flow.get_by_text("Chờ PandaStudy xác nhận").wait_for()
+  assert not flow.get_by_text("Tải tài liệu đã mua",exact=False).count()
+  flow.get_by_role("button",name="Đóng",exact=False).click()
   assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
   assert len(inquiries)==1
   user.goto(base+"/#ebooks",wait_until="domcontentloaded")
@@ -189,7 +200,9 @@ try:
   user.reload(wait_until="domcontentloaded")
   user.locator("#psEbookGrid").get_by_text("Sổ tay SPSS tự biên soạn",exact=False).wait_for(timeout=12000)
   user.get_by_role("button",name="Mua Ebook").click()
-  user.get_by_text("PSDH000002",exact=True).wait_for(timeout=6000)
+  flow.get_by_role("button",name="Tạo đơn",exact=False).click()
+  flow.get_by_text("PSDH000002",exact=True).wait_for(timeout=6000)
+  flow.get_by_role("button",name="Đóng",exact=False).click()
   assert ad.locator("#psResourceInquiries").get_by_text("SPSS · Hành vi mua sắm trực tuyến",exact=False).count()>=1
   assert ad.locator("#psDatasetAdmin").count()==1
   ad.goto(base+"/#data",wait_until="domcontentloaded")
@@ -216,8 +229,16 @@ try:
    user.goto(base+"/#"+tab)
    user.locator(sel).wait_for(state="visible",timeout=5000)
    assert user.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),tab
-  user.get_by_role("button",name="Xem đối soát").wait_for(timeout=5000)
+  user.get_by_role("button",name="Xem đối soát",exact=True).wait_for(timeout=5000)
+  user.get_by_role("button",name="Xem đối soát",exact=True).click()
+  flow.get_by_text("Chờ PandaStudy xác nhận").wait_for()
   inquiries[0]["status"]="fulfilled"
+  user.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+  flow.get_by_text("Tài liệu đã sẵn sàng").wait_for()
+  with user.expect_download() as dl:
+   flow.get_by_role("button",name="Tải tài liệu đã mua",exact=False).click()
+  assert dl.value.suggested_filename=="ebook.pdf"
+  flow.get_by_role("button",name="Đóng",exact=False).click()
   user.locator("#psOrders .ps-resource-toolbar button").click()
   user.locator("#psDataGrid").get_by_role("button",name="Tải lại").wait_for(timeout=5000)
   user.evaluate("""()=>sessionStorage.setItem('psReturn',JSON.stringify({at:Date.now(),route:'#data/1'}))""")

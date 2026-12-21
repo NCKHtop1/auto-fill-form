@@ -35,6 +35,7 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS ps_resources_owner_idx ON ps_resources(owner_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_resource_chunks (resource_id BIGINT NOT NULL REFERENCES ps_resources(id) ON DELETE CASCADE,chunk_index INTEGER NOT NULL CHECK(chunk_index BETWEEN 0 AND 20),content BYTEA NOT NULL,PRIMARY KEY(resource_id,chunk_index))",
  "CREATE TABLE IF NOT EXISTS ps_resource_requests (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,requester_sub VARCHAR(255) NOT NULL,requester_email VARCHAR(254) NOT NULL,resource_id BIGINT REFERENCES ps_resources(id) ON DELETE SET NULL,kind VARCHAR(14) NOT NULL CHECK(kind IN ('buy','custom')),topic VARCHAR(180) NOT NULL,details VARCHAR(2500) NOT NULL,status VARCHAR(12) NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','fulfilled','closed')),created_at TIMESTAMPTZ NOT NULL DEFAULT now())",
+ "ALTER TABLE ps_resource_requests ADD COLUMN IF NOT EXISTS receipt_confirmed_at TIMESTAMPTZ",
  "ALTER TABLE ps_resource_requests ADD COLUMN IF NOT EXISTS reported_at TIMESTAMPTZ",
  "CREATE INDEX IF NOT EXISTS ps_resource_requests_owner_idx ON ps_resource_requests(requester_sub,created_at DESC)",
  "CREATE TABLE IF NOT EXISTS ps_curated_catalog (dataset_key VARCHAR(90) PRIMARY KEY,resource_id BIGINT NOT NULL UNIQUE REFERENCES ps_resources(id) ON DELETE RESTRICT,created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
@@ -236,21 +237,24 @@ async function inquiry(user,data){
 }
 async function listInquiries(user){
  requireAdmin(user);await ensureSchema();
- const r=await db.query('SELECT q.id,q.requester_email,q.resource_id,q.kind,q.topic,q.details,q.status,q.created_at,q.reported_at,r.title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id ORDER BY (q.status IN (\'new\',\'contacted\')) DESC,q.created_at DESC LIMIT 80');
+ const r=await db.query('SELECT q.id,q.requester_email,q.resource_id,q.kind,q.topic,q.details,q.status,q.created_at,q.reported_at,q.receipt_confirmed_at,r.title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id ORDER BY (q.status IN (\'new\',\'contacted\')) DESC,q.created_at DESC LIMIT 80');
  return {requests:r.rows.map(x=>({...x,id:String(x.id),resource_id:x.resource_id==null?null:String(x.resource_id)}))};
 }
 async function myInquiries(user){
  const u=userIdentity(user);await ensureSchema();
- const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,q.reported_at,r.status AS availability,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC",[u.sub]);
+ const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,q.reported_at,q.receipt_confirmed_at,r.status AS availability,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC",[u.sub]);
  const ready=billing.purchasesEnabled()&&!billing.getConfigStatus().missing.length;
  return {email:u.email,bank:ready?billing.BANK:null,shopEmail:process.env.PANDA_SHOP_EMAIL||'trangnguyen11850.marketing@gmail.com',
-  requests:r.rows.map(x=>({id:String(x.id),reported:!!x.reported_at,available:x.availability==='published',kind:x.kind,topic:x.topic,status:x.status,
+  requests:r.rows.map(x=>({id:String(x.id),reported:!!x.reported_at,receiptSent:!!x.receipt_confirmed_at,available:x.availability==='published',kind:x.kind,topic:x.topic,status:x.status,
    createdAt:x.created_at,resourceId:x.resource_id==null?null:String(x.resource_id),
    resourceTitle:x.resource_title,priceVnd:x.price_vnd}))};
 }
 async function reportTransfer(user,data){
  const u=userIdentity(user);await ensureSchema();
- const result=await db.query("UPDATE ps_resource_requests SET reported_at=COALESCE(reported_at,now()) WHERE id=$1 AND requester_sub=$2 AND kind='buy' AND status IN ('new','contacted') RETURNING id",[ident(data.id),u.sub]);
+ const change=data.receiptSent===true
+  ? "receipt_confirmed_at=COALESCE(receipt_confirmed_at,now()) WHERE reported_at IS NOT NULL AND"
+  : "reported_at=COALESCE(reported_at,now()) WHERE";
+ const result=await db.query("UPDATE ps_resource_requests SET "+change+" id=$1 AND requester_sub=$2 AND kind='buy' AND status IN ('new','contacted') RETURNING id",[ident(data.id),u.sub]);
  if(!result.rowCount)fail(404,'ORDER','Không tìm thấy đơn đang chờ xác nhận.');
  return {reported:true};
 }

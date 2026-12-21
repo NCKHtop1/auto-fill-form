@@ -106,9 +106,12 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   const book=await api.inquiry(ordinary,purchase);
   assert.equal((await api.inquiry(ordinary,purchase)).requestId,book.requestId);
   await assert.rejects(()=>api.reportTransfer(other,{id:book.requestId}),e=>e.status===404);
+  await assert.rejects(()=>api.reportTransfer(ordinary,{id:book.requestId,receiptSent:true}),e=>e.status===404);
   await api.reportTransfer(ordinary,{id:book.requestId});
+  await assert.rejects(()=>api.reportTransfer(other,{id:book.requestId,receiptSent:true}),e=>e.status===404);
+  await api.reportTransfer(ordinary,{id:book.requestId,receiptSent:true});
   const row=(await api.myInquiries(ordinary)).requests.find(x=>x.id===book.requestId);
-  assert.equal(row.priceVnd,120000);assert.equal(row.reported,true);
+  assert.equal(row.priceVnd,120000);assert.equal(row.reported,true);assert.equal(row.receiptSent,true);
   await assert.rejects(()=>api.downloadChunk(ordinary,paid.id,0),e=>e.status===403);
   await api.updateInquiry(staff,{id:book.requestId,status:'fulfilled',confirmedFulfillment:true});
   assert.deepEqual(await api.downloadChunk(ordinary,paid.id,0),pdf);
