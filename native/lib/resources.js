@@ -43,11 +43,21 @@ const schema=[
 async function seedCuratedCatalogue(client){
  // A transaction advisory lock in ensureSchema serializes concurrent cold starts.
  // Seed only original synthetic education datasets; never replace moderated files.
+ // Preserve the quoted amount before updating any listing, including legacy orders.
+ await client.query("ALTER TABLE ps_resource_requests ADD COLUMN IF NOT EXISTS quoted_vnd INTEGER");
+ await client.query(`UPDATE ps_resource_requests q SET quoted_vnd=COALESCE(
+   substring(q.details from '^Mua tài liệu · ([0-9]{1,8}) VND$')::integer,r.price_vnd)
+   FROM ps_resources r WHERE q.resource_id=r.id AND q.kind='buy' AND q.quoted_vnd IS NULL`);
  const entries=curated.catalogue();
  const known=await client.query('SELECT dataset_key FROM ps_curated_catalog WHERE dataset_key=ANY($1::varchar[])',[entries.map(e=>e.key)]);
  const seeded=new Set(known.rows.map(x=>x.dataset_key));
  for(const product of entries){
-  if(seeded.has(product.key))continue;
+  if(seeded.has(product.key)){
+   await client.query(`UPDATE ps_resources r SET price_vnd=$2 FROM ps_curated_catalog c
+    WHERE r.id=c.resource_id AND c.dataset_key=$1 AND r.owner_sub='system:pandastudy-curated'
+    AND r.price_vnd BETWEEN 1 AND 499999`,[product.key,product.priceVnd]);
+   continue;
+  }
   const binary=Buffer.from(product.csv,'utf8');
   if(binary.length<1||binary.length>MAX_BYTES)throw new Error('Invalid bundled synthetic dataset size.');
   const created=await client.query(
@@ -61,6 +71,7 @@ async function seedCuratedCatalogue(client){
   await client.query('INSERT INTO ps_resource_chunks(resource_id,chunk_index,content) VALUES($1,0,$2)',[id,binary]);
   await client.query('INSERT INTO ps_curated_catalog(dataset_key,resource_id) VALUES($1,$2)',[product.key,id]);
  }
+ await client.query("UPDATE ps_resources SET price_vnd=500000 WHERE kind='dataset' AND price_vnd BETWEEN 1 AND 499999");
 }
 
 async function ensureSchema(){
@@ -90,7 +101,7 @@ function present(r,privateData=false){
      for(let k=1;k<rows.length;k++)counts[Number(rows[k][column])-1]++;
      distribution[key]=counts;
     }
-    previews.set(product.key,{preview:rows.slice(0,4),distribution});
+    previews.set(product.key,{preview:rows.slice(0,4),distribution:product.groups.length?distribution:undefined});
    }
    Object.assign(obj,previews.get(product.key));
   }
@@ -131,6 +142,7 @@ async function beginUpload(user,data){
  }
  {
   price=Number(data.priceVnd??0);
+  if(kind==='dataset'&&price>0&&price<500000)fail(400,'PRICE','Giá bán data tối thiểu 500.000 đ. Chọn 0 nếu miễn phí.');
   if(!Number.isSafeInteger(price)||price<0||price>50000000)fail(400,'PRICE','Giá không hợp lệ.');
  }
  const material=kind==='ebook'?(ext==='mp4'?'video':'educational'):data.materialKind;
@@ -215,7 +227,7 @@ async function inquiry(user,data){
  const u=userIdentity(user),kind=data.kind==='buy'?'buy':'custom';
  if(data.confirmed!==true)fail(400,'CONSENT','Đây chỉ là yêu cầu tư vấn, cần xác nhận trước khi gửi.');
  const resourceId=kind==='buy'?ident(data.resourceId):null;
- let topic,details;
+ let topic,details,quoted=null;
  if(!resourceId){topic=string(data.topic,180);details=string(data.details,2500)}
  await ensureSchema();
  return db.transaction(async client=>{
@@ -225,24 +237,26 @@ async function inquiry(user,data){
    if(!product)fail(404,'NOT_FOUND','Sản phẩm không có sẵn.');
    const existing=await client.query("SELECT id FROM ps_resource_requests WHERE requester_sub=$1 AND resource_id=$2 AND kind='buy' AND status<>'closed' ORDER BY id DESC LIMIT 1",[u.sub,resourceId]);
    if(existing.rowCount)return {requestId:String(existing.rows[0].id)};
+   if(data.expectedPriceVnd!=null&&Number(data.expectedPriceVnd)!==product.price_vnd)fail(409,'PRICE_CHANGED','Giá đã thay đổi. Tải lại trang để xem giá mới trước khi đặt.');
+   quoted=product.price_vnd;
    topic=product.title;
    details='Mua tài liệu · '+product.price_vnd+' VND';
   }
   const rate=await client.query("SELECT count(*)::integer AS n FROM ps_resource_requests WHERE requester_sub=$1 AND created_at>now()-interval '1 day'",[u.sub]);
   if(rate.rows[0].n>=5)fail(429,'RATE_LIMIT','Bạn đã gửi quá nhiều yêu cầu hôm nay.');
-  const r=await client.query('INSERT INTO ps_resource_requests(requester_sub,requester_email,resource_id,kind,topic,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[u.sub,u.email,resourceId,kind,topic,details]);
+  const r=await client.query('INSERT INTO ps_resource_requests(requester_sub,requester_email,resource_id,kind,topic,details,quoted_vnd) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[u.sub,u.email,resourceId,kind,topic,details,quoted]);
   if(resourceId)return {requestId:String(r.rows[0].id)};
   return {requestId:String(r.rows[0].id),message:'Đã gửi yêu cầu, chưa phát sinh thanh toán. Quản trị viên sẽ liên hệ qua email Google.'};
  });
 }
 async function listInquiries(user){
  requireAdmin(user);await ensureSchema();
- const r=await db.query('SELECT q.id,q.requester_email,q.resource_id,q.kind,q.topic,q.details,q.status,q.created_at,q.reported_at,q.receipt_confirmed_at,r.title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id ORDER BY (q.status IN (\'new\',\'contacted\')) DESC,q.created_at DESC LIMIT 80');
+ const r=await db.query('SELECT q.id,q.requester_email,q.resource_id,q.kind,q.topic,q.details,q.status,q.created_at,q.reported_at,q.receipt_confirmed_at,r.title,COALESCE(q.quoted_vnd,r.price_vnd) AS price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id ORDER BY (q.status IN (\'new\',\'contacted\')) DESC,q.created_at DESC LIMIT 80');
  return {requests:r.rows.map(x=>({...x,id:String(x.id),resource_id:x.resource_id==null?null:String(x.resource_id)}))};
 }
 async function myInquiries(user){
  const u=userIdentity(user);await ensureSchema();
- const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,q.reported_at,q.receipt_confirmed_at,r.status AS availability,r.title AS resource_title,r.price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC",[u.sub]);
+ const r=await db.query("SELECT q.id,q.kind,q.topic,q.status,q.created_at,q.resource_id,q.reported_at,q.receipt_confirmed_at,r.status AS availability,r.title AS resource_title,COALESCE(q.quoted_vnd,r.price_vnd) AS price_vnd FROM ps_resource_requests q LEFT JOIN ps_resources r ON r.id=q.resource_id WHERE q.requester_sub=$1 ORDER BY q.created_at DESC",[u.sub]);
  const ready=billing.purchasesEnabled()&&!billing.getConfigStatus().missing.length;
  return {email:u.email,bank:ready?billing.BANK:null,shopEmail:process.env.PANDA_SHOP_EMAIL||'trangnguyen11850.marketing@gmail.com',
   requests:r.rows.map(x=>({id:String(x.id),reported:!!x.reported_at,receiptSent:!!x.receipt_confirmed_at,available:x.availability==='published',kind:x.kind,topic:x.topic,status:x.status,

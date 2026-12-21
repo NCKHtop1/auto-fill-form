@@ -3,11 +3,11 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const curated=require('../lib/curated-datasets');
 
-test('PandaStudy offers four reproducible paid synthetic teaching datasets',()=>{
+test('PandaStudy offers ten reproducible paid synthetic teaching datasets',()=>{
  const items=curated.catalogue();
- assert.equal(items.length,4);
- assert.deepEqual(items.map(x=>x.priceVnd).sort((a,b)=>a-b),[150000,250000,350000,450000]);
- assert.deepEqual(items.map(x=>x.subject).sort(),['AMOS','SPSS','SPSS','SmartPLS']);
+ assert.equal(items.length,10);
+ assert.deepEqual(items.map(x=>x.priceVnd).sort((a,b)=>a-b),[500000,550000,550000,600000,650000,650000,700000,750000,800000,850000]);
+ assert.deepEqual(Array.from(new Set(items.map(x=>x.subject))).sort(),['AMOS','SPSS','SmartPLS','Stata']);
  for(const item of items){
   assert.equal(item.materialKind,'synthetic');
   assert.match(item.summary,/mô phỏng/);
@@ -19,6 +19,14 @@ test('PandaStudy offers four reproducible paid synthetic teaching datasets',()=>
   assert(Buffer.byteLength(item.csv,'utf8')<600*1024,'one protected SQL chunk');
   const labels=lines[0].split(',');
   assert.equal(new Set(labels).size,labels.length,'headers unique');
+  if(!item.groups.length){
+   const data=lines.slice(1).map(row=>row.split(',').map(Number));
+   assert(data.every(row=>row.length===labels.length&&row.every(Number.isFinite)));
+   if(labels.includes('doanh_nghiep'))assert.equal(new Set(data.map(row=>row[1]+':'+row[2])).size,600);
+   if(labels.includes('roi_dich_vu'))assert.deepEqual([...new Set(data.map(row=>row[5]))].sort(),[0,1]);
+   if(labels.includes('thang'))assert(data.every((row,i)=>row[1]*12+row[2]===2013*12+i+1));
+   continue;
+  }
   assert.deepEqual(labels.slice(0,5),['id','gioitinh','tuoi','nhom','kenh']);
   assert.equal(labels.length,item.groups.reduce((count,g)=>count+g[1],5));
   for(let i=1;i<lines.length;i++){
@@ -32,3 +40,4 @@ test('PandaStudy offers four reproducible paid synthetic teaching datasets',()=>
   }
  }
 });
+

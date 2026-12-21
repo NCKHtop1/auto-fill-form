@@ -297,3 +297,10 @@ body:has(.ps-flow[open]){overflow:hidden}
  .ps-track li{font-size:.64rem}
  .ps-flow p{font-size:.83rem}
 }
+
+.ps-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+#psCatalog .ps-tools button,.ps-movie button{border:1px solid #bed8cb;background:white;color:#165339;padding:10px 14px;min-height:44px;border-radius:24px;font-family:inherit;font-weight:600;font-size:.84rem;cursor:pointer}
+#psCatalog .ps-tools #psWatch,#psCatalog .ps-tools button[aria-pressed=true]{background:#13593c;color:white}
+.ps-movie{width:min(95vw,1000px);margin:auto;padding:12px;background:#0c3025;border:none;border-radius:20px;text-align:right}
+.ps-movie::backdrop{background:#031b16bf}
+.ps-movie video{display:block;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:12px;max-height:76dvh}

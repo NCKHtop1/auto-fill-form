@@ -10,7 +10,7 @@ const other={sub:'other-reader',email:'other@example.test',email_verified:true};
 const staff={sub:'admin-panda',email:'bennten008@gmail.com',email_verified:true};
 function uploadForm(kind,file,more={}){
  return {kind,title:kind==='ebook'?'Tài liệu tự biên soạn':'Data khảo sát mô phỏng',summary:'Dành cho học tập và kiểm thử mô hình',
-  subject:'SPSS',methodology:'Cronbach EFA',materialKind:'synthetic',sampleSize:50,priceVnd:120000,
+  subject:'SPSS',methodology:'Cronbach EFA',materialKind:'synthetic',sampleSize:50,priceVnd:kind==='dataset'?500000:120000,
   rightsStatement:'Tài liệu do chính mình biên soạn, có quyền đăng công khai.',fileName:kind==='ebook'?'book.pdf':'sample.csv',
   sizeBytes:file.length,rightsConfirmed:true,...more};
 }
@@ -28,12 +28,12 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   process.env.NODE_ENV='test';process.env.DATABASE_URL=conn.toString();
   db.setTestAdapter(pool);
   await api.ensureSchema();
-  const seeded=(await api.list(ordinary,{kind:'dataset'})).resources;
-  assert.equal(seeded.length,4,'Four genuine files must be seeded before users access the shop');
-  assert.deepEqual(seeded.map(x=>x.priceVnd).sort((a,b)=>a-b),[150000,250000,350000,450000]);
+  const seeded=(await api.list(ordinary,{kind:'dataset'})).resources.sort((a,b)=>a.priceVnd-b.priceVnd);
+  assert.equal(seeded.length,10,'Ten genuine files must be seeded before users access the shop');
+  assert.deepEqual(seeded.map(x=>x.priceVnd).sort((a,b)=>a-b),[500000,550000,550000,600000,650000,650000,700000,750000,800000,850000]);
   assert(seeded.every(x=>x.materialKind==='synthetic'&&x.sampleSize>100&&x.ext==='csv'));
   const catalogueRows=await pool.query('SELECT count(*)::integer AS total FROM ps_curated_catalog');
-  assert.equal(catalogueRows.rows[0].total,4);
+  assert.equal(catalogueRows.rows[0].total,10);
   await assert.rejects(()=>api.downloadInfo(ordinary,seeded[0].id),e=>e.status===403);
   const curatedStaff=await api.downloadInfo(staff,seeded[0].id);
   const curatedCsv=(await api.downloadChunk(staff,seeded[0].id,0)).toString('utf8');
@@ -62,15 +62,17 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   await assert.rejects(()=>api.downloadChunk(other,submit.id,9),e=>e.status===400);
   await assert.rejects(()=>api.moderate(ordinary,{id:submit.id,status:'rejected'}),e=>e.status===403);
   const data=Buffer.from('age,l1,l2\n20,4,5\n21,3,4\n','utf8');
+  await assert.rejects(()=>api.beginUpload(staff,uploadForm('dataset',data,{priceVnd:499999})),e=>e.status===400);
+  await assert.rejects(()=>api.inquiry(ordinary,{kind:'buy',resourceId:seeded[0].id,expectedPriceVnd:150000,confirmed:true}),e=>e.status===409);
   const sale=await api.beginUpload(staff,uploadForm('dataset',data));
   await api.uploadChunk(staff,{id:sale.id,index:0,data:data.toString('base64')});
   await api.finishUpload(staff,{id:sale.id});
   await api.moderate(staff,{id:sale.id,status:'published'});
   const products=(await api.list(other,{kind:'dataset'})).resources;
-  assert.equal(products.length,5);
+  assert.equal(products.length,11);
   const customSale=products.find(x=>x.id===sale.id);
   assert(customSale);
-  assert.equal(customSale.priceVnd,120000);
+  assert.equal(customSale.priceVnd,500000);
   assert.equal(customSale.materialKind,'synthetic');
   await assert.rejects(()=>api.downloadInfo(other,sale.id),e=>e.status===403);
   assert.equal((await api.downloadInfo(staff,sale.id)).ext,'csv');
@@ -110,6 +112,7 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   await api.reportTransfer(ordinary,{id:book.requestId});
   await assert.rejects(()=>api.reportTransfer(other,{id:book.requestId,receiptSent:true}),e=>e.status===404);
   await api.reportTransfer(ordinary,{id:book.requestId,receiptSent:true});
+  await pool.query('UPDATE ps_resources SET price_vnd=900000 WHERE id=$1',[paid.id]);
   const row=(await api.myInquiries(ordinary)).requests.find(x=>x.id===book.requestId);
   assert.equal(row.priceVnd,120000);assert.equal(row.reported,true);assert.equal(row.receiptSent,true);
   await assert.rejects(()=>api.downloadChunk(ordinary,paid.id,0),e=>e.status===403);
@@ -118,6 +121,7 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   await assert.rejects(()=>api.downloadInfo(other,paid.id),e=>e.status===403);
   assert.equal(seeded[0].preview.length,4);
   for(const item of seeded){
+   if(!item.groups.length){assert.equal(item.distribution,undefined);continue}
    assert.equal(Object.keys(item.distribution).length,item.groups.reduce((a,g)=>a+g[1],0));
    for(const counts of Object.values(item.distribution)){
     assert.equal(counts.length,5);
@@ -140,6 +144,14 @@ test('Resource library uploads, moderation, paid dataset protection and enquiry 
   const videoOrder=await api.inquiry(ordinary,{kind:'buy',resourceId:video.id,confirmed:true});
   await api.updateInquiry(staff,{id:videoOrder.requestId,status:'fulfilled',confirmedFulfillment:true});
   assert.deepEqual(await api.downloadChunk(ordinary,video.id,0),clip);
+  await pool.query("UPDATE ps_resources SET price_vnd=150000 WHERE id=$1",[seeded[0].id]);
+  await pool.query("UPDATE ps_resource_requests SET quoted_vnd=NULL,details='Mua tài liệu · 150000 VND' WHERE id=$1",[curatedOrder.requestId]);
+  delete require.cache[require.resolve('../lib/resources')];
+  const updated=require('../lib/resources');
+  const after=(await updated.list(other,{kind:'dataset'})).resources;
+  assert.equal(after.length,11);
+  assert.equal(after.find(x=>x.id===seeded[0].id).priceVnd,500000);
+  assert.equal((await updated.myInquiries(other)).requests.find(x=>x.id===curatedOrder.requestId).priceVnd,150000);
   console.log('PASS: private uploads and moderation, download controls, licensed data enquiries');
  }finally{
   db.setTestAdapter(null);
